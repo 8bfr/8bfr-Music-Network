@@ -190,8 +190,8 @@
   async function checkOwnerStatusAsync() {
     try {
       if (!window.supabase) { _isOwnerCached = false; return false; }
-      const SUPABASE_URL = "https://novbuvwpjnxwwvdekjhr.supabase.co";
-      const SUPABASE_KEY = "sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f";
+      const SUPABASE_URL = "https://hbyoilmzlmqnapwodfxh.supabase.co";
+      const SUPABASE_KEY = "sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y";
       const db = window._8bfrSupabaseClient || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       const sess = await db.auth.getSession();
       const user = sess && sess.data && sess.data.session ? sess.data.session.user : null;

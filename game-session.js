@@ -5,7 +5,7 @@
 (function(){
 var KEY='8bfr_game_session';
 var db=null;
-try{db=window.supabase.createClient('https://novbuvwpjnxwwvdekjhr.supabase.co','sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f');}catch(e){}
+try{db=window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co','sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');}catch(e){}
 
 function getSession(){
   try{var s=localStorage.getItem(KEY);return s?JSON.parse(s):null;}catch(e){return null;}

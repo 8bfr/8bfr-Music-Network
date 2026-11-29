@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  var TAG_URL = 'https://novbuvwpjnxwwvdekjhr.supabase.co/storage/v1/object/public/audio/watermark/8bfr-tag.mp3';
+  var TAG_URL = 'https://hbyoilmzlmqnapwodfxh.supabase.co/storage/v1/object/public/audio/watermark/8bfr-tag.mp3';
   var DEFAULT_OPTS = {
     interval: 30,
     tagVolume: 1.0,     // 0-1: max voice tag volume

@@ -94,7 +94,7 @@ module.exports = async function handler(req, res) {
       try {
         var { createClient } = require('@supabase/supabase-js');
         var supabase = createClient(
-          process.env.SUPABASE_URL || 'https://novbuvwpjnxwwvdekjhr.supabase.co',
+          process.env.SUPABASE_URL || 'https://hbyoilmzlmqnapwodfxh.supabase.co',
           process.env.SUPABASE_SERVICE_KEY || ''
         );
 

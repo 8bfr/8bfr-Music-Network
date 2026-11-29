@@ -114,8 +114,8 @@ setTimeout(function(){
 try{
   if(window.supabase){
     var kzDb=window.supabase.createClient(
-      'https://novbuvwpjnxwwvdekjhr.supabase.co',
-      'sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f'
+      'https://hbyoilmzlmqnapwodfxh.supabase.co',
+      'sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y'
     );
     kzDb.auth.getSession().then(function(s){
       if(!s.data.session)return;

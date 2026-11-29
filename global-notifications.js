@@ -13,8 +13,8 @@
 // ═══════════════════════════════════════════════════════════
 
 (function(){
-  var SB_URL = 'https://novbuvwpjnxwwvdekjhr.supabase.co';
-  var SB_KEY = 'sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f';
+  var SB_URL = 'https://hbyoilmzlmqnapwodfxh.supabase.co';
+  var SB_KEY = 'sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y';
   var _ndb = null;
   var _nuid = null;
   var _unreadCount = 0;

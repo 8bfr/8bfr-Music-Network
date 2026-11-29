@@ -24,8 +24,8 @@
         resolve(); return;
       }
       var db = window.supabase.createClient(
-        'https://novbuvwpjnxwwvdekjhr.supabase.co',
-        'sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f'
+        'https://hbyoilmzlmqnapwodfxh.supabase.co',
+        'sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y'
       );
       window._8bfrDb = db;
       // Session may not be restored yet on page load - retry a few times
@@ -79,8 +79,8 @@
   var track = document.getElementById("adTrack");
   if (!track) return;
 
-  var SUPABASE_URL = "https://novbuvwpjnxwwvdekjhr.supabase.co";
-  var SUPABASE_ANON_KEY = "sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f";
+  var SUPABASE_URL = "https://hbyoilmzlmqnapwodfxh.supabase.co";
+  var SUPABASE_ANON_KEY = "sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y";
 
   var defaultAds = [
     { img: "assets/images/ad_banner_1.jpg", url: "ads.html#ad1" },
@@ -164,8 +164,8 @@
 
 // ========== GLOBAL 8BFR UI (menu, bubbles, avatars, auth gate) ==========
 (function () {
-  var SUPABASE_URL = "https://novbuvwpjnxwwvdekjhr.supabase.co";
-  var SUPABASE_ANON_KEY = "sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f";
+  var SUPABASE_URL = "https://hbyoilmzlmqnapwodfxh.supabase.co";
+  var SUPABASE_ANON_KEY = "sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y";
 
   function loadSupabaseClient(callback) {
     if (!SUPABASE_URL || !SUPABASE_ANON_KEY) return;
@@ -1081,7 +1081,7 @@ var OWN='cb556180-f032-4b21-9470-1d786f2664ab';
 var _modDb=null;
 function getDb(){
   if(_modDb)return _modDb;
-  try{_modDb=window._8bfrDb||window._db||window.supabase.createClient('https://novbuvwpjnxwwvdekjhr.supabase.co','sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f');}catch(e){}
+  try{_modDb=window._8bfrDb||window._db||window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co','sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');}catch(e){}
   return _modDb;
 }
 
@@ -1314,8 +1314,8 @@ function addModBtn(onclick){
 
 // ═══ UNIVERSAL FILE UPLOAD TO SUPABASE STORAGE ═══
 (function(){
-var SUPA_URL='https://novbuvwpjnxwwvdekjhr.supabase.co';
-var SUPA_KEY='sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f';
+var SUPA_URL='https://hbyoilmzlmqnapwodfxh.supabase.co';
+var SUPA_KEY='sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y';
 var BUCKET='media';
 
 // Upload a file and return public URL
@@ -1406,8 +1406,8 @@ window.createUploadBtn=function(container,folder,accept,label,callback){
 // Stores in Supabase ai_generations table, auto-expires after 2 days.
 // ===================================================================
 (function(){
-var SUPA_URL='https://novbuvwpjnxwwvdekjhr.supabase.co';
-var SUPA_KEY='sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f';
+var SUPA_URL='https://hbyoilmzlmqnapwodfxh.supabase.co';
+var SUPA_KEY='sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y';
 var TABLE='ai_generations';
 
 function getDb(){

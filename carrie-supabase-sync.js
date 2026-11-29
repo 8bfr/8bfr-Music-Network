@@ -5,8 +5,8 @@
 // Also patches saveCoins / saveOwnedItems so writes go to both places.
 
 (function () {
-  var SUPABASE_URL = 'https://novbuvwpjnxwwvdekjhr.supabase.co';
-  var SUPABASE_KEY = 'sb_publishable_xUzu8q8DhqqS9c8SQUDPlA_N8dUVz5f';
+  var SUPABASE_URL = 'https://hbyoilmzlmqnapwodfxh.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y';
   var OWNER_ID     = 'cb556180-f032-4b21-9470-1d786f2664ab';
 
   // localStorage keys — must match carrie-chat.js exactly
