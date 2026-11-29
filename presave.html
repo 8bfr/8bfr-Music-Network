@@ -1,0 +1,112 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Pre-Save - 8BFR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="assets/js/site-shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .card{background:rgba(0,0,0,.45);border:1px solid rgba(124,58,237,.35);border-radius:14px;padding:1.2rem;margin-bottom:1rem;}
+  .fin{width:100%;padding:.65rem;background:rgba(12,0,25,.9);border:1px solid rgba(124,58,237,.35);border-radius:9px;color:#eae6ff;margin-bottom:.7rem;box-sizing:border-box;}
+  .pbtn{background:#7c3aed;color:#fff;border:none;padding:.7rem 1.3rem;border-radius:9px;font-weight:700;cursor:pointer;}
+  .pbtn:disabled{opacity:.5;}
+</style>
+</head>
+<body class="min-h-screen bg-[radial-gradient(ellipse_at_top,_#1a0022,_#000)] text-white font-[Poppins]">
+<div id="site-header"></div>
+<main class="max-w-2xl mx-auto px-4 py-10">
+  <div id="psMain"><p class="text-purple-300">Loading...</p></div>
+</main>
+<div id="site-footer"></div>
+<script defer src="assets/js/carousel.js"></script>
+<script>
+const db = window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co','sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');
+function esc(s){return s?s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'):'';}
+let currentUser=null;
+window.signupPresave=async function(id){
+  var em=document.getElementById('psEmail').value.trim();
+  var note=document.getElementById('psNote');
+  if(!em||em.indexOf('@')<0){note.innerHTML='<span style="color:#f87171;">Enter a valid email.</span>';return;}
+  var btn=document.getElementById('psBtn');btn.disabled=true;btn.textContent='Saving...';
+  try{
+    var r=await db.from('presave_signups').insert({presave_id:id,email:em});
+    if(r.error)throw r.error;
+    note.innerHTML='<span style="color:#4ade80;">You are on the list! We will email you when it drops.</span>';
+    btn.textContent='Saved ✓';document.getElementById('psEmail').value='';
+  }catch(e){note.innerHTML='<span style="color:#f87171;">'+esc(e.message||'error')+'</span>';btn.disabled=false;btn.textContent='Pre-Save';}
+};
+window.createPresave=async function(){
+  var title=document.getElementById('npTitle').value.trim();
+  var date=document.getElementById('npDate').value;
+  var cover=document.getElementById('npCover').value.trim();
+  var note=document.getElementById('npNote');
+  if(!title||!date){note.innerHTML='<span style="color:#f87171;">Title and release date are required.</span>';return;}
+  var btn=document.getElementById('npBtn');btn.disabled=true;btn.textContent='Creating...';
+  try{
+    var r=await db.from('presaves').insert({artist_id:currentUser.id,title:title,release_date:date,cover_url:cover||null}).select('id').single();
+    if(r.error)throw r.error;
+    note.innerHTML='<span style="color:#4ade80;">Created! Your pre-save link: <b>'+location.origin+'/presave.html?id='+r.data.id+'</b></span>';
+    btn.textContent='Created ✓';
+    setTimeout(loadMine,1200);
+  }catch(e){note.innerHTML='<span style="color:#f87171;">'+esc(e.message||'error')+'</span>';btn.disabled=false;btn.textContent='Create Pre-Save Page';}
+};
+async function loadMine(){
+  var box=document.getElementById('myPresaves');if(!box||!currentUser)return;
+  try{
+    var r=await db.from('presaves').select('*').eq('artist_id',currentUser.id).order('release_date',{ascending:true});
+    var rows=r.data||[];
+    if(!rows.length){box.innerHTML='<p class="text-purple-300" style="font-size:.85rem;">No pre-saves yet. Create your first one above.</p>';return;}
+    var counts={};
+    var ids=rows.map(function(x){return x.id;});
+    var sg=await db.from('presave_signups').select('presave_id').in('presave_id',ids);
+    (sg.data||[]).forEach(function(s){counts[s.presave_id]=(counts[s.presave_id]||0)+1;});
+    box.innerHTML=rows.map(function(p){
+      var link=location.origin+'/presave.html?id='+p.id;
+      return '<div class="card" style="margin-bottom:.6rem;"><div style="font-weight:700;">'+esc(p.title)+'</div><div style="font-size:.8rem;color:rgba(216,180,254,.8);">Drops '+esc(p.release_date)+' · '+(counts[p.id]||0)+' pre-saves</div><div style="font-size:.78rem;margin-top:.3rem;"><a href="'+link+'" style="color:#a855f7;">'+link+'</a></div></div>';
+    }).join('');
+  }catch(e){box.innerHTML='<p style="color:#f87171;font-size:.85rem;">'+esc(e.message||'error')+'</p>';}
+}
+(async function(){
+  var main=document.getElementById('psMain');
+  var s=await db.auth.getSession();currentUser=s&&s.data&&s.data.session?s.data.session.user:null;
+  var id=new URLSearchParams(location.search).get('id');
+  if(id){
+    try{
+      var r=await db.from('presaves').select('*').eq('id',id).maybeSingle();
+      if(r.error)throw r.error;
+      var p=r.data;
+      if(!p){main.innerHTML='<p class="text-purple-300">This pre-save page was not found.</p>';return;}
+      var ar=await db.from('profiles').select('display_name,username,avatar_url').eq('user_id',p.artist_id).maybeSingle();
+      var artist=ar.data?(ar.data.display_name||ar.data.username):'Artist';
+      var days=Math.ceil((new Date(p.release_date+'T00:00:00')-new Date())/86400000);
+      document.title='Pre-Save: '+p.title+' - 8BFR';
+      main.innerHTML='<div class="card" style="text-align:center;">'
+        +(p.cover_url?'<img src="'+esc(p.cover_url)+'" style="width:220px;height:220px;object-fit:cover;border-radius:14px;margin:0 auto 1rem;">':'')
+        +'<div style="font-size:.85rem;color:#c084fc;">'+esc(artist)+' presents</div>'
+        +'<h1 style="font-size:1.8rem;font-weight:800;margin:.3rem 0;">'+esc(p.title)+'</h1>'
+        +'<div style="color:rgba(216,180,254,.9);margin-bottom:1rem;">'+(days>0?'Drops in '+days+' day'+(days===1?'':'s')+' · '+esc(p.release_date):days===0?'Drops today!':'Out now · '+esc(p.release_date))+'</div>'
+        +'<input type="email" id="psEmail" class="fin" placeholder="Your email for the release alert" style="max-width:340px;">'
+        +'<br><button class="pbtn" id="psBtn" onclick="signupPresave(\''+p.id+'\')">Pre-Save</button>'
+        +'<div id="psNote" style="margin-top:.7rem;font-size:.85rem;"></div>'
+        +'<div style="font-size:.72rem;color:rgba(216,180,254,.55);margin-top:1rem;">We only email you about this release. No spam.</div></div>';
+    }catch(e){main.innerHTML='<p style="color:#f87171;">Error: '+esc(e.message||'could not load')+'</p>';}
+    return;
+  }
+  if(!currentUser){
+    main.innerHTML='<h2 class="text-2xl font-bold mb-2">Pre-Save Pages</h2><p class="text-purple-200">Artists: <a href="login.html" style="color:#a855f7;font-weight:600;">log in</a> to create a pre-save page for your next release. Fans open the artist\'s shared link to sign up.</p>';
+    return;
+  }
+  main.innerHTML='<h2 class="text-2xl font-bold mb-2">Pre-Save Pages</h2>'
+    +'<p class="text-purple-200 mb-6">Create a page for an upcoming release, share the link, and collect fan emails for release day.</p>'
+    +'<div class="card"><div style="font-weight:700;margin-bottom:.7rem;">New Pre-Save</div>'
+    +'<input type="text" id="npTitle" class="fin" placeholder="Release title (song or album)">'
+    +'<input type="date" id="npDate" class="fin">'
+    +'<input type="url" id="npCover" class="fin" placeholder="Cover image URL (optional)">'
+    +'<button class="pbtn" id="npBtn" onclick="createPresave()">Create Pre-Save Page</button>'
+    +'<div id="npNote" style="margin-top:.6rem;font-size:.85rem;"></div></div>'
+    +'<h3 style="font-weight:700;margin:1.4rem 0 .6rem;">My Pre-Saves</h3><div id="myPresaves"><p class="text-purple-300" style="font-size:.85rem;">Loading...</p></div>';
+  loadMine();
+})();
+</script>
+</body></html>

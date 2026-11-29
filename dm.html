@@ -152,6 +152,7 @@ body{font-family:'Work Sans',sans-serif;background:linear-gradient(#0b0014,#000)
           <input type="text" id="dmInput" placeholder="Type a message..." maxlength="2000" 
             onkeydown="if(event.key==='Enter')sendDM();" 
             oninput="sendTypingSignal()">
+          <button class="chat-send-btn" id="voiceBtn" onclick="toggleVoiceRecord()" title="Voice message" style="background:rgba(124,58,237,0.2);">&#x1F399;</button>
           <button class="chat-send-btn" onclick="sendDM()">➤</button>
         </div>
       </div>
@@ -393,7 +394,8 @@ function renderDM(m){
     reportBtn='<button class="dm-report-btn" onclick="openDmReport(\''+m.id+'\',\''+esc(m.message.substring(0,200).replace(/'/g,"\\\'"))+'\',\''+m.sender_id+'\')">🚩</button>';
   }
 
-  div.innerHTML=reportBtn+esc(m.message)+'<div class="dm-msg-time">'+time+(isSent&&m.is_read?' ✓':'')+'</div>';
+  const body=m.media_url?'<audio controls src="'+m.media_url+'" style="max-width:220px;height:36px;display:block;"></audio>':esc(m.message||'');
+  div.innerHTML=reportBtn+body+'<div class="dm-msg-time">'+time+(isSent&&m.is_read?' ✓':'')+'</div>';
   box.appendChild(div);
 }
 
@@ -412,6 +414,39 @@ async function sendDM(){
   });
 
   if(error){console.error('Send error:',error);alert('Failed to send.');}
+}
+
+/* ═══ VOICE MESSAGES ═══ */
+let mediaRecorder=null,voiceChunks=[],voiceStream=null;
+async function toggleVoiceRecord(){
+  const btn=document.getElementById('voiceBtn');
+  if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return;}
+  if(!activePartnerId){alert('Open a conversation first');return;}
+  try{
+    voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    voiceChunks=[];
+    mediaRecorder=new MediaRecorder(voiceStream);
+    mediaRecorder.ondataavailable=e=>{if(e.data.size)voiceChunks.push(e.data);};
+    mediaRecorder.onstop=async()=>{
+      if(voiceStream)voiceStream.getTracks().forEach(t=>t.stop());
+      btn.innerHTML='&#x1F399;';btn.style.background='rgba(124,58,237,0.2)';
+      const blob=new Blob(voiceChunks,{type:mediaRecorder.mimeType||'audio/webm'});
+      if(blob.size<800)return;
+      await sendVoiceNote(blob);
+    };
+    mediaRecorder.start();
+    btn.innerHTML='&#x23F9;';btn.style.background='#dc2626';
+  }catch(e){alert('Microphone access is needed for voice messages.');}
+}
+async function sendVoiceNote(blob){
+  try{
+    const path='dm/'+currentUser.id+'/'+Date.now()+'.webm';
+    const up=await db.storage.from('media').upload(path,blob,{contentType:blob.type||'audio/webm'});
+    if(up.error)throw up.error;
+    const url=db.storage.from('media').getPublicUrl(path).data.publicUrl;
+    const{error}=await db.from('direct_messages').insert({sender_id:currentUser.id,receiver_id:activePartnerId,message:'🎤 Voice message',media_url:url,message_type:'voice'});
+    if(error)throw error;
+  }catch(e){alert('Voice message failed: '+(e.message||'error'));}
 }
 
 /* ═══ TYPING INDICATOR ═══ */
@@ -454,6 +489,13 @@ function subscribeDMs(){
         }
       }
       loadConversations();
+    })
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'direct_messages'},payload=>{
+      const m=payload.new;
+      if(m&&m.sender_id===currentUser.id&&m.receiver_id===activePartnerId&&m.is_read){
+        const el=document.querySelector('[data-msg-id="'+m.id+'"] .dm-msg-time');
+        if(el&&el.textContent.indexOf('✓')===-1)el.textContent+=' ✓';
+      }
     })
     .subscribe();
 }

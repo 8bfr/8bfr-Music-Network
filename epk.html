@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Artist EPK - 8BFR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="assets/js/site-shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .chip{display:inline-flex;align-items:center;gap:.3rem;padding:.25rem .6rem;border-radius:999px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.45);color:#d8b4fe;font-weight:600;font-size:.75rem;text-decoration:none;}
+  .chip:hover{background:rgba(124,58,237,.35);color:#fff;}
+  .song-row{display:flex;align-items:center;gap:.8rem;background:rgba(0,0,0,.45);border:1px solid rgba(124,58,237,.3);border-radius:12px;padding:.7rem .9rem;margin-bottom:.6rem;}
+  .song-row img{width:48px;height:48px;border-radius:8px;object-fit:cover;}
+  .song-row audio{height:34px;flex:1;min-width:120px;}
+</style>
+</head>
+<body class="min-h-screen bg-[radial-gradient(ellipse_at_top,_#1a0022,_#000)] text-white font-[Poppins]">
+<div id="site-header"></div>
+<main class="max-w-3xl mx-auto px-4 py-8">
+  <div id="epkMain"><p class="text-purple-300">Loading press kit...</p></div>
+</main>
+<div id="site-footer"></div>
+<script defer src="assets/js/carousel.js"></script>
+<script>
+const db = window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co','sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');
+function esc(s){return s?s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'):'';}
+const BASES={spotify:'https://open.spotify.com/artist/',apple_music:'https://music.apple.com/',amazon_music:'https://music.amazon.com/artists/',tidal:'https://tidal.com/artist/',deezer:'https://www.deezer.com/artist/',soundcloud:'https://soundcloud.com/',bandlab:'https://www.bandlab.com/',audiomack:'https://audiomack.com/',beatstars:'https://beatstars.com/',pandora:'https://www.pandora.com/artist/',youtube:'https://youtube.com/@',youtube_music:'https://music.youtube.com/channel/',instagram:'https://instagram.com/',tiktok:'https://tiktok.com/@',twitter:'https://x.com/',facebook:'https://facebook.com/',threads:'https://threads.net/@',snapchat:'https://snapchat.com/add/',twitch:'https://twitch.tv/',website:''};
+const LABELS={spotify:'Spotify',apple_music:'Apple Music',amazon_music:'Amazon',tidal:'Tidal',deezer:'Deezer',soundcloud:'SoundCloud',bandlab:'BandLab',audiomack:'Audiomack',beatstars:'BeatStars',pandora:'Pandora',youtube:'YouTube',youtube_music:'YT Music',instagram:'Instagram',tiktok:'TikTok',twitter:'X',facebook:'Facebook',threads:'Threads',snapchat:'Snapchat',twitch:'Twitch',website:'Website'};
+(async function(){
+  var main=document.getElementById('epkMain');
+  var params=new URLSearchParams(location.search);
+  var id=params.get('id'),uname=params.get('user');
+  try{
+    var pr=null;
+    if(id){var r=await db.from('profiles').select('*').eq('user_id',id).maybeSingle();pr=r.data;}
+    else if(uname){var r2=await db.from('profiles').select('*').ilike('username',uname).maybeSingle();pr=r2.data;}
+    if(!pr){main.innerHTML='<p class="text-purple-300">Artist not found. <a href="members.html" style="color:#a855f7;">Browse members</a></p>';return;}
+    document.title=(pr.display_name||pr.username)+' - EPK - 8BFR';
+    var songsR=await db.from('songs').select('id,title,artist,cover_art,song_url,play_count,explicit,created_at').eq('uploaded_by',pr.user_id).not('song_url','is',null).order('play_count',{ascending:false,nullsFirst:false}).limit(30);
+    var songs=(songsR.data||[]).filter(function(s){return s.song_url;});
+    var sl=pr.social_links||{};var chips='';
+    Object.keys(LABELS).forEach(function(k){var v=sl[k];if(!v)return;var href=v.indexOf('http')===0?v:(BASES[k]||'')+String(v).replace(/^@/,'');chips+='<a class="chip" href="'+esc(href)+'" target="_blank" rel="noopener">'+LABELS[k]+'</a>';});
+    var h='';
+    if(pr.cover_url)h+='<div style="border-radius:16px;overflow:hidden;border:1px solid rgba(124,58,237,.4);margin-bottom:1rem;"><img src="'+esc(pr.cover_url)+'" style="width:100%;height:180px;object-fit:cover;"></div>';
+    h+='<div style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;"><div style="width:96px;height:96px;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#7c3aed,#a855f7);display:flex;align-items:center;justify-content:center;font-size:2.2rem;flex-shrink:0;">'+(pr.avatar_url?'<img src="'+esc(pr.avatar_url)+'" style="width:100%;height:100%;object-fit:cover;">':'&#127925;')+'</div>';
+    h+='<div style="flex:1;min-width:200px;"><h1 style="font-size:1.7rem;font-weight:800;">'+esc(pr.display_name||pr.username)+(pr.verified_artist?' <span style="color:#a855f7;" title="Verified artist">&#10004;</span>':'')+'</h1>';
+    h+='<div style="color:#c084fc;font-size:.9rem;">@'+esc(pr.username||'')+' · '+esc(pr.role||'artist')+(pr.location?' · '+esc(pr.location):'')+'</div>';
+    h+='<div style="font-size:.82rem;color:rgba(216,180,254,.85);margin-top:.3rem;">'+(pr.follower_count||0)+' followers · '+(pr.following_count||0)+' following · '+songs.length+' songs · '+(pr.algorithm_points||0).toLocaleString()+' algorithm points ('+esc(pr.algorithm_tier||'Bronze')+')</div></div></div>';
+    if(pr.bio)h+='<p style="margin-top:1rem;line-height:1.65;color:rgba(234,230,255,.9);">'+esc(pr.bio)+'</p>';
+    if(chips)h+='<div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:1rem;">'+chips+'</div>';
+    h+='<div style="display:flex;gap:.6rem;margin-top:1.2rem;flex-wrap:wrap;"><a href="profile.html?id='+pr.user_id+'" style="background:#7c3aed;color:#fff;padding:.6rem 1.2rem;border-radius:9px;text-decoration:none;font-weight:700;">View Full Profile</a><a href="dm.html" style="background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.45);color:#d8b4fe;padding:.6rem 1.2rem;border-radius:9px;text-decoration:none;font-weight:600;">Message</a></div>';
+    if(songs.length){
+      h+='<h2 style="font-size:1.15rem;font-weight:700;margin:1.8rem 0 .8rem;">Top Songs</h2>';
+      songs.slice(0,10).forEach(function(s){
+        h+='<div class="song-row">'+(s.cover_art?'<img src="'+esc(s.cover_art)+'">':'<div style="width:48px;height:48px;border-radius:8px;background:rgba(124,58,237,.25);display:flex;align-items:center;justify-content:center;">&#127925;</div>')+'<div style="min-width:130px;flex:1;"><div style="font-weight:700;">'+esc(s.title)+(s.explicit?' <span style="font-size:.62rem;background:rgba(239,68,68,.2);border:1px solid rgba(239,68,68,.5);color:#fca5a5;padding:1px 5px;border-radius:4px;">E</span>':'')+'</div><div style="font-size:.75rem;color:rgba(216,180,254,.7);">&#9654; '+(s.play_count||0)+' plays</div></div><audio controls preload="none" src="'+esc(s.song_url)+'"></audio></div>';
+      });
+    }else{
+      h+='<p class="text-purple-300" style="margin-top:1.5rem;">No songs uploaded yet.</p>';
+    }
+    h+='<p style="margin-top:2rem;font-size:.75rem;color:rgba(216,180,254,.55);">Electronic Press Kit · 8BFR Music Network · Share this page: '+esc(location.href)+'</p>';
+    main.innerHTML=h;
+  }catch(e){main.innerHTML='<p style="color:#f87171;">Error: '+esc(e.message||'could not load EPK')+'</p>';}
+})();
+</script>
+</body></html>

@@ -235,6 +235,21 @@
           <input type="checkbox" id="postPrivate" style="accent-color:#a855f7;"> 🔒 Private
         </label>
       </div>
+      <div style="margin-bottom:1rem;">
+        <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.8rem;color:rgba(234,230,255,0.6);cursor:pointer;">
+          <input type="checkbox" id="postPollOn" style="accent-color:#a855f7;" onchange="document.getElementById('pollInputs').style.display=this.checked?'block':'none'"> 📊 Add a poll
+        </label>
+        <div id="pollInputs" style="display:none;margin-top:0.6rem;">
+          <input type="text" id="pollOpt1" placeholder="Option 1" class="form-input" style="margin-bottom:0.4rem;">
+          <input type="text" id="pollOpt2" placeholder="Option 2" class="form-input" style="margin-bottom:0.4rem;">
+          <input type="text" id="pollOpt3" placeholder="Option 3 (optional)" class="form-input" style="margin-bottom:0.4rem;">
+          <input type="text" id="pollOpt4" placeholder="Option 4 (optional)" class="form-input">
+        </div>
+      </div>
+      <div style="margin-bottom:1rem;">
+        <label style="display:block;margin-bottom:0.4rem;font-size:0.8rem;color:rgba(234,230,255,0.6);">🕐 Schedule for later (optional - leave empty to post now)</label>
+        <input type="datetime-local" id="postSchedule" class="form-input">
+      </div>
       <div style="display:flex;gap:0.75rem;">
         <button id="submitPostBtn" onclick="submitPost()" style="flex:1;padding:0.75rem;background:#7c3aed;color:white;border:none;border-radius:10px;font-weight:700;cursor:pointer;">📤 Post</button>
         <button onclick="closeCreatePost()" style="padding:0.75rem 1.25rem;background:rgba(124,58,237,0.15);color:#a855f7;border:1px solid rgba(124,58,237,0.3);border-radius:10px;font-weight:600;cursor:pointer;">Cancel</button>
@@ -378,12 +393,14 @@
     if(p.pinned)badges+='<span style="font-size:0.7rem;background:rgba(124,58,237,0.2);padding:2px 6px;border-radius:8px;color:#a855f7;">📌 Pinned</span> ';
     if(p.hidden)badges+='<span style="font-size:0.7rem;background:rgba(239,68,68,0.15);padding:2px 6px;border-radius:8px;color:#ef4444;">🙈 Hidden</span> ';
     if(p.is_private)badges+='<span style="font-size:0.7rem;background:rgba(251,191,36,0.15);padding:2px 6px;border-radius:8px;color:#fbbf24;">🔒 Private</span> ';
+    if(p.scheduled_at&&new Date(p.scheduled_at)>new Date())badges+='<span style="font-size:0.7rem;background:rgba(0,217,255,0.15);padding:2px 6px;border-radius:8px;color:#00d9ff;">🕐 Scheduled</span> ';
 
     card.innerHTML=
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">'+
       '<span style="font-size:0.78rem;color:rgba(168,85,247,0.6);">'+ago(p.created_at)+' '+badges+'</span>'+
       '</div>'+mgmt+mH+
       (p.text?'<div style="line-height:1.6;margin-bottom:0.75rem;font-size:0.95rem;">'+linkify(esc(p.text))+'</div>':'')+
+      (p.poll_options&&p.poll_options.length?'<div id="poll-'+p.id+'" style="margin:0 0 0.75rem;"></div>':'')+
       '<div class="post-actions">'+
       '<button class="'+likedClass+'" onclick="likePost(\''+p.id+'\','+postIdx+')">❤️ <span id="lc-'+p.id+'">'+(p.likes||0)+'</span></button>'+
       '<button class="action-btn" onclick="toggleComments(\''+p.id+'\')">💬 '+(p.comment_count||0)+'</button>'+
@@ -398,7 +415,81 @@
       '<input id="commentInput-'+p.id+'" class="form-input" placeholder="Add a comment…" style="flex:1;" onkeypress="if(event.key===\'Enter\')submitComment(\''+p.id+'\')">'+
       '<button class="btn btn-sm" onclick="submitComment(\''+p.id+'\')">Post</button>'+
       '</div></div>';
+    if(p.poll_options&&p.poll_options.length)hydratePoll(p);
   }
+
+  /* ── POLLS ── */
+  window.hydratePoll=async function(p){
+    var box=document.getElementById('poll-'+p.id);if(!box)return;
+    var opts=p.poll_options||[];var counts=opts.map(function(){return 0;});var mine=-1;var total=0;
+    try{var v=await db.from('poll_votes').select('option_index,user_id').eq('post_id',p.id).limit(1000);(v.data||[]).forEach(function(r){if(counts[r.option_index]!==undefined)counts[r.option_index]++;total++;if(currentUser&&r.user_id===currentUser.id)mine=r.option_index;});}catch(e){}
+    var h='<div style="background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.3);border-radius:10px;padding:0.7rem;">';
+    opts.forEach(function(o,i){
+      var pct=total?Math.round(counts[i]/total*100):0;
+      var style='display:block;width:100%;text-align:left;margin-bottom:0.4rem;padding:0.5rem 0.7rem;border-radius:8px;border:1px solid '+(mine===i?'#a855f7':'rgba(124,58,237,0.35)')+';background:linear-gradient(90deg,rgba(124,58,237,0.25) '+pct+'%,rgba(0,0,0,0.3) '+pct+'%);color:#eae6ff;font-size:0.85rem;'+(mine<0&&currentUser?'cursor:pointer;':'');
+      h+='<button style="'+style+'" '+(mine<0&&currentUser?'onclick="votePoll(\''+p.id+'\','+i+')"':'disabled')+'>'+esc(o)+' <span style="float:right;opacity:0.75;">'+counts[i]+' · '+pct+'%</span></button>';
+    });
+    h+='<div style="font-size:0.72rem;color:rgba(234,230,255,0.5);">'+total+' vote'+(total===1?'':'s')+(mine>=0?' · You voted':'')+(!currentUser?' · Log in to vote':'')+'</div></div>';
+    box.innerHTML=h;
+  };
+  window.votePoll=async function(postId,idx){
+    if(!currentUser){alert('Log in to vote');return;}
+    try{var r=await db.from('poll_votes').insert({post_id:postId,user_id:currentUser.id,option_index:idx});if(r.error)throw r.error;}
+    catch(e){alert('You already voted on this poll.');return;}
+    var p=allPosts.find(function(x){return x.id===postId;});if(p)hydratePoll(p);
+  };
+
+  /* ── PROFILE VIEWS + PRESENCE ── */
+  window.trackProfileView=async function(targetId){
+    try{
+      if(currentUser&&targetId===currentUser.id){loadProfileViews();return;}
+      if(currentUser&&targetId&&targetId!==currentUser.id){
+        var k='pv_'+targetId;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');
+        await db.from('profile_views').insert({profile_id:targetId,viewer_id:currentUser.id});
+      }
+    }catch(e){}
+  };
+  window.loadProfileViews=async function(){
+    var box=document.getElementById('profileViewsBox');if(!box||!currentUser)return;
+    try{
+      var v=await db.from('profile_views').select('viewer_id,created_at').eq('profile_id',currentUser.id).order('created_at',{ascending:false}).limit(30);
+      var rows=v.data||[];if(!rows.length){box.innerHTML='';return;}
+      var seen={},uids=[];rows.forEach(function(r){if(r.viewer_id&&!seen[r.viewer_id]){seen[r.viewer_id]=1;uids.push(r.viewer_id);}});
+      var pr=await db.from('profiles').select('user_id,username,display_name,avatar_url').in('user_id',uids.slice(0,12));
+      var pm={};(pr.data||[]).forEach(function(p){pm[p.user_id]=p;});
+      var h='<div style="font-size:0.75rem;color:rgba(234,230,255,0.55);margin-bottom:0.35rem;">👁️ Recent profile views</div><div style="display:flex;gap:0.5rem;flex-wrap:wrap;">';
+      uids.slice(0,12).forEach(function(id){var p=pm[id];if(!p)return;h+='<a href="profile.html?id='+id+'" title="'+esc(p.display_name||p.username||'')+'" style="width:38px;height:38px;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#7c3aed,#a855f7);display:flex;align-items:center;justify-content:center;text-decoration:none;flex-shrink:0;">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:100%;height:100%;object-fit:cover;">':'👤')+'</a>';});
+      box.innerHTML=h+'</div>';
+    }catch(e){}
+  };
+  window._presenceBeat=async function(){
+    if(!currentUser)return;
+    try{await db.from('profiles').update({last_seen:new Date().toISOString()}).eq('user_id',currentUser.id);}catch(e){}
+  };
+
+  /* ── SONG COMMENTS ── */
+  window.toggleSongComments=function(songId){
+    var el=document.getElementById('sc-'+songId);if(!el)return;
+    if(el.style.display==='none'){el.style.display='block';loadSongComments(songId);}else el.style.display='none';
+  };
+  window.loadSongComments=async function(songId){
+    var el=document.getElementById('sc-'+songId);if(!el)return;
+    el.innerHTML='<div style="font-size:0.8rem;color:rgba(168,85,247,0.6);">Loading...</div>';
+    try{
+      var r=await db.from('song_comments').select('*').eq('song_id',songId).order('created_at',{ascending:true}).limit(50);
+      var cs=r.data||[];var uids=[...new Set(cs.map(function(c){return c.user_id;}).filter(Boolean))];var pm={};
+      if(uids.length){var pr=await db.from('profiles').select('user_id,username,display_name').in('user_id',uids);(pr.data||[]).forEach(function(p){pm[p.user_id]=p;});}
+      var h=cs.length?cs.map(function(c){var pr2=pm[c.user_id]||{};return '<div style="padding:0.4rem 0;border-bottom:1px solid rgba(124,58,237,0.12);"><span style="font-weight:600;font-size:0.82rem;">'+esc(pr2.display_name||pr2.username||'User')+'</span> <span style="font-size:0.7rem;color:rgba(234,230,255,0.4);">'+ago(c.created_at)+'</span><div style="font-size:0.85rem;">'+linkify(esc(c.text||''))+'</div></div>';}).join(''):'<div style="font-size:0.8rem;color:rgba(168,85,247,0.5);padding:0.3rem 0;">No comments yet.</div>';
+      if(currentUser)h+='<div style="display:flex;gap:0.5rem;margin-top:0.5rem;"><input id="scin-'+songId+'" class="form-input" placeholder="Comment on this song..." style="flex:1;" onkeypress="if(event.key===\'Enter\')sendSongComment(\''+songId+'\')"><button class="btn btn-sm" onclick="sendSongComment(\''+songId+'\')">Post</button></div>';
+      else h+='<div style="font-size:0.78rem;color:rgba(234,230,255,0.5);margin-top:0.4rem;">Log in to comment.</div>';
+      el.innerHTML=h;
+    }catch(e){el.innerHTML='<div style="color:#ef4444;font-size:0.8rem;">'+e.message+'</div>';}
+  };
+  window.sendSongComment=async function(songId){
+    if(!currentUser)return;var inp=document.getElementById('scin-'+songId);if(!inp)return;var text=inp.value.trim();if(!text)return;
+    try{var r=await db.from('song_comments').insert({song_id:songId,user_id:currentUser.id,text:text});if(r.error)throw r.error;notifyMentions(text);loadSongComments(songId);}
+    catch(e){alert(e.message);}
+  };
 
   /* ── POST MANAGEMENT ── */
   window.pinPost=async function(id,pin){
@@ -475,6 +566,14 @@
       }).join('');
     }catch(e){el.innerHTML='<div style="color:#ef4444;">'+e.message+'</div>';}
   }
+  var _countedPlays={};
+  document.addEventListener('play',function(e){
+    var t=e.target;if(!t||t.tagName!=='AUDIO')return;
+    var w=t.closest?t.closest('[id^="s-"]'):null;if(!w)return;
+    var sid=w.id.substring(2);if(!sid||_countedPlays[sid])return;_countedPlays[sid]=1;
+    try{db.rpc('bump_song_play',{p_song_id:sid});}catch(err){}
+    try{var ow=(window._songOwners||{})[sid];if(ow)db.rpc('add_algorithm_points',{p_user_id:ow,p_action:'song_play',p_points:1});}catch(err){}
+  },true);
   window.submitComment=async function(postId){
     if(!currentUser){alert('Sign in');return;}var inp=document.getElementById('commentInput-'+postId);var text=inp?inp.value.trim():'';if(!text)return;
     var TABLE='post_comments';try{var test=await db.from('post_comments').select('id').limit(1);if(test.error)TABLE='comments';}catch(e){TABLE='comments';}
@@ -528,8 +627,11 @@
     var btn=document.getElementById('submitPostBtn');btn.disabled=true;
     var realType=mt;
     if(mt!=='text'&&mu){realType=/\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(mu)?'video':'image';}
-    try{var r=await db.from('posts').insert({user_id:currentUser.id,text:text||null,media:(mt!=='text'&&mu)?mu:null,media_type:realType,likes:0,shares:0,favorites:0,reshares:0,comment_count:0,is_private:priv,hidden:false,pinned:false});
-    if(r.error)throw r.error;notifyMentions(text);document.getElementById('postNotice').innerHTML='<span style="color:#4ade80;">Posted!</span>';
+    var pollOpts=null;
+    if(document.getElementById('postPollOn')&&document.getElementById('postPollOn').checked){pollOpts=['pollOpt1','pollOpt2','pollOpt3','pollOpt4'].map(function(i){var el=document.getElementById(i);return el?el.value.trim():'';}).filter(function(x){return x.length>0;});if(pollOpts.length<2)pollOpts=null;}
+    var schedEl=document.getElementById('postSchedule');var schedIso=(schedEl&&schedEl.value)?new Date(schedEl.value).toISOString():null;if(schedIso&&new Date(schedIso)<=new Date())schedIso=null;
+    try{var r=await db.from('posts').insert({user_id:currentUser.id,text:text||null,media:(mt!=='text'&&mu)?mu:null,media_type:realType,likes:0,shares:0,favorites:0,reshares:0,comment_count:0,is_private:priv,hidden:false,pinned:false,poll_options:pollOpts,scheduled_at:schedIso});
+    if(r.error)throw r.error;notifyMentions(text);try{await db.rpc('add_algorithm_points',{p_user_id:currentUser.id,p_action:'create_post',p_points:10});}catch(e){}document.getElementById('postNotice').innerHTML='<span style="color:#4ade80;">Posted!</span>';
     setTimeout(function(){closeCreatePost();document.getElementById('postText').value='';document.getElementById('postMediaUrl').value='';document.getElementById('postMediaPreview').innerHTML='';loadPosts(currentUser.id);},800);
     }catch(e){document.getElementById('postNotice').innerHTML='<span style="color:#ef4444;">'+e.message+'</span>';}btn.disabled=false;
   };
@@ -578,6 +680,8 @@
       document.getElementById('profileContent').style.display='block';
       await loadOwnedItems(targetId);
       renderProfile();
+      trackProfileView(targetId);
+      _presenceBeat();setInterval(_presenceBeat,60000);
     }catch(e){showError('Error: '+e.message);}
   }
 
@@ -636,10 +740,12 @@
     h+='<div style="flex:1;min-width:200px;">';
     h+='<div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">';
     h+='<h2 style="font-size:1.7rem;font-weight:800;margin-bottom:0.3rem;">'+(p.display_name||p.username||'Unknown')+vH+'</h2>';
-    if(isOwnProfile)h+='<div style="display:flex;gap:.4rem;"><button class="btn btn-ghost btn-sm" id="editToggleBtn" onclick="toggleEditPanel()">Edit Profile</button><button class="btn btn-ghost btn-sm" onclick="location.href=\'saved.html\'">Saved</button><button class="btn btn-ghost btn-sm" onclick="shareProfile()">Share</button></div>';
+    if(isOwnProfile)h+='<div style="display:flex;gap:.4rem;"><button class="btn btn-ghost btn-sm" id="editToggleBtn" onclick="toggleEditPanel()">Edit Profile</button><button class="btn btn-ghost btn-sm" onclick="location.href=\'saved.html\'">Saved</button><button class="btn btn-ghost btn-sm" onclick="location.href=\'epk.html?id='+profileData.user_id+'\'">EPK</button><button class="btn btn-ghost btn-sm" onclick="shareProfile()">Share</button></div>';
+    if(isOwnProfile)h+='<div id="profileViewsBox" style="margin-top:0.6rem;"></div>';
     h+='</div>';
     h+='<div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;flex-wrap:wrap;">';
-    h+='<span style="color:#a855f7;font-size:0.9rem;">'+roleDisplay+'</span>'+tierB;
+    var seenH='';if(p.last_seen){var _sm=(Date.now()-new Date(p.last_seen).getTime())/60000;if(_sm<5)seenH=' <span style="color:#4ade80;font-size:0.78rem;font-weight:600;">● Online now</span>';else if(_sm<60)seenH=' <span style="color:rgba(234,230,255,0.5);font-size:0.78rem;">Last seen '+Math.max(1,Math.floor(_sm))+'m ago</span>';else if(_sm<1440)seenH=' <span style="color:rgba(234,230,255,0.5);font-size:0.78rem;">Last seen '+Math.floor(_sm/60)+'h ago</span>';else seenH=' <span style="color:rgba(234,230,255,0.5);font-size:0.78rem;">Last seen '+Math.floor(_sm/1440)+'d ago</span>';}
+    h+='<span style="color:#a855f7;font-size:0.9rem;">'+roleDisplay+'</span>'+tierB+seenH;
     h+='</div>';
 
     // ── BIO with "more" button ──
@@ -700,6 +806,7 @@
         if(isMusic) h+='<button class="btn btn-ghost" onclick="needLogin()">Collab</button>';
       }
       h+='<button class="btn btn-ghost" onclick="shareProfile()">Share</button>';
+      h+='<button class="btn btn-ghost" onclick="location.href=\'epk.html?id='+profileData.user_id+'\'">EPK</button>';
       // Owner can edit other users' profiles
       if(currentUser&&currentUser.id===OWNER_ID&&!isOwnProfile){
         h+='<button class="btn btn-ghost" onclick="openOwnerEditModal()" style="color:#fbbf24;border-color:rgba(251,191,36,.4);">Owner Edit</button>';
@@ -966,8 +1073,9 @@
       var shareBtn='<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();shareSongFromProfile(\''+esc(s.title||'Untitled').replace(/'/g,'')+'\',\''+esc(s.artist||'').replace(/'/g,'')+'\')" style="flex-shrink:0;padding:0.3rem 0.6rem;font-size:0.72rem;">Share</button>';
       var playUrl=s.song_url;
       if(s.is_beat&&s.watermarked_url&&!isOwnProfile)playUrl=s.watermarked_url;
+      (window._songOwners=window._songOwners||{})[s.id]=s.uploaded_by||null;
       var audioHtml=playUrl&&!s.sold?'<audio controls controlsList="nodownload" oncontextmenu="return false;" src="'+playUrl+'" preload="metadata"'+(s.explicit?' data-explicit="1"':'')+' style="width:100%;height:36px;margin-top:4px;"></audio>':'';
-      return '<div class="song-wrap" id="s-'+s.id+'" data-is-beat="'+(s.is_beat?'true':'false')+'" data-is-album="'+((s.type||'')==='album'?'true':'false')+'"'+(s.sold?' style="opacity:0.6;"':'')+'><div class="song-title-full">'+esc(s.title||'Untitled')+(s.explicit?' 🔞':'')+(s.is_beat?'<span style="font-size:.65rem;background:rgba(168,85,247,.2);border:1px solid rgba(168,85,247,.4);color:#c084fc;padding:1px 6px;border-radius:4px;margin-left:.4rem;">BEAT</span>':'')+pt+soldBadge+'</div><div class="song-row"><div class="song-cover">'+cv+'</div><div class="song-info"><div class="song-meta">'+esc(s.artist||'')+credits+'</div></div>'+shareBtn+buyBtn+soldBtn+del+'</div>'+audioHtml+'</div>';
+      return '<div class="song-wrap" id="s-'+s.id+'" data-is-beat="'+(s.is_beat?'true':'false')+'" data-is-album="'+((s.type||'')==='album'?'true':'false')+'"'+(s.sold?' style="opacity:0.6;"':'')+'><div class="song-title-full">'+esc(s.title||'Untitled')+(s.explicit?' 🔞':'')+(s.is_beat?'<span style="font-size:.65rem;background:rgba(168,85,247,.2);border:1px solid rgba(168,85,247,.4);color:#c084fc;padding:1px 6px;border-radius:4px;margin-left:.4rem;">BEAT</span>':'')+pt+soldBadge+'</div><div class="song-row"><div class="song-cover">'+cv+'</div><div class="song-info"><div class="song-meta">'+esc(s.artist||'')+credits+'</div></div>'+shareBtn+buyBtn+soldBtn+del+'</div>'+audioHtml+'<div style="padding:0 0.75rem 0.6rem;"><button class="btn btn-ghost btn-sm" onclick="toggleSongComments(\''+s.id+'\')">💬 Comments</button><div id="sc-'+s.id+'" style="display:none;margin-top:0.5rem;"></div></div>'+'</div>';
     }).join('');}catch(e){el.innerHTML='<div style="color:#ef4444;">'+e.message+'</div>';}
   }
 
@@ -1009,9 +1117,10 @@
     var el=document.getElementById('postList');if(!el)return;
     try{
       // Load ALL posts including hidden/private for own profile
-      var q=db.from('posts').select('id,text,media,media_type,likes,shares,favorites,reshares,reshared_from,comment_count,created_at,hidden,pinned,is_private,user_id').eq('user_id',uid).order('created_at',{ascending:false}).limit(100);
+      var q=db.from('posts').select('id,text,media,media_type,likes,shares,favorites,reshares,reshared_from,comment_count,created_at,hidden,pinned,is_private,user_id,poll_options,scheduled_at').eq('user_id',uid).order('created_at',{ascending:false}).limit(100);
       var sr=await q;
       allPosts=sr.data||[];
+      if(!(currentUser&&uid===currentUser.id)){allPosts=allPosts.filter(function(p){return !p.scheduled_at||new Date(p.scheduled_at)<=new Date();});}
 
       // Also load liked and favorited posts for tabs
       if(currentUser){
@@ -1031,7 +1140,7 @@
           var likedR=await db.from('post_likes').select('post_id').eq('user_id',uid).order('created_at',{ascending:false}).limit(50);
           var likedIds=(likedR.data||[]).map(function(x){return x.post_id;});
           if(likedIds.length){
-            var lp=await db.from('posts').select('id,text,media,media_type,likes,shares,favorites,reshares,reshared_from,comment_count,created_at,hidden,pinned,is_private,user_id').in('id',likedIds);
+            var lp=await db.from('posts').select('id,text,media,media_type,likes,shares,favorites,reshares,reshared_from,comment_count,created_at,hidden,pinned,is_private,user_id,poll_options,scheduled_at').in('id',likedIds);
             window._likedPosts=lp.data||[];
             // ★ FIX: Load author profiles for liked posts
             if(window._likedPosts.length){
@@ -1050,7 +1159,7 @@
           var favR=await db.from('favorites').select('post_id').eq('user_id',uid).order('created_at',{ascending:false}).limit(50);
           var favIds=(favR.data||[]).map(function(x){return x.post_id;});
           if(favIds.length){
-            var fp=await db.from('posts').select('id,text,media,media_type,likes,shares,favorites,reshares,reshared_from,comment_count,created_at,hidden,pinned,is_private,user_id').in('id',favIds);
+            var fp=await db.from('posts').select('id,text,media,media_type,likes,shares,favorites,reshares,reshared_from,comment_count,created_at,hidden,pinned,is_private,user_id,poll_options,scheduled_at').in('id',favIds);
             window._favoritedPosts=fp.data||[];
             // ★ FIX: Load author profiles for favorited posts
             if(window._favoritedPosts.length){
@@ -1341,6 +1450,7 @@
           await db.from('notifications').insert(nrows);
         }
       }catch(e){}
+      try{await db.rpc('add_algorithm_points',{p_user_id:currentUser.id,p_action:'upload_track',p_points:50});}catch(e){}
 
       // Auto-watermark beats: mix the cached 8BFR voice tag into the beat
       // in the browser (watermarker.js), upload the mixed copy, and store

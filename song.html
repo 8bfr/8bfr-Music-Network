@@ -301,9 +301,11 @@
                     '<div class="row-actions">' +
                     '<button class="action-btn" onclick="toggleLike(\'' + s.id + '\',this)" title="Like" style="' + (likedSongs[s.id] ? 'color:#f472b6;border-color:#f472b6;' : '') + '">' + (likedSongs[s.id] ? '&#9829;' : '&#9825;') + '</button>' +
                     '<button class="action-btn" onclick="shareSong(\'' + s.id + '\',\'' + esc(s.title).replace(/'/g,'') + '\',\'' + esc(s.artist || '').replace(/'/g,'') + '\',\'' + esc(s.cover_art||'').replace(/'/g,'') + '\')" title="Share">&#128279;</button>' +
+                    '<button class="action-btn" onclick="toggleSongComments(\'' + s.id + '\')" title="Comments">&#128172;</button>' +
                     '</div>' +
                     '<button class="row-play" onclick="playSongAtIndex(' + i + ')">▶</button>' +
-                    '</div>';
+                    '</div>' +
+                    '<div id="sc-' + s.id + '" style="display:none;padding:0.5rem 0.75rem 0.75rem 3.4rem;"></div>';
             });
             html += '</div>';
             container.innerHTML = html;
@@ -357,8 +359,8 @@
         // ★ FIXED: use cover_art not cover_url
         document.getElementById('playerArt').innerHTML = s.cover_art ? '<img src="' + s.cover_art + '" alt="">' : '🎵';
 
-        // ★ FIXED: safe play count increment (no rpc)
-        try { db.from('songs').update({ play_count: (s.play_count || 0) + 1 }).eq('id', s.id); } catch(e) {}
+        // Play counting: atomic bump + algorithm point for the artist
+        try { db.rpc('bump_song_play', { p_song_id: s.id }); if (s.uploaded_by) db.rpc('add_algorithm_points', { p_user_id: s.uploaded_by, p_action: 'song_play', p_points: 1 }); } catch(e) {}
     }
 
     var _storeCache = {};
@@ -374,16 +376,45 @@
             }
             var links = _storeCache[s.uploaded_by];
             var labels = { spotify: 'Spotify', apple_music: 'Apple Music', youtube: 'YouTube', youtube_music: 'YT Music', audiomack: 'Audiomack', soundcloud: 'SoundCloud', deezer: 'Deezer', tidal: 'Tidal', amazon_music: 'Amazon', pandora: 'Pandora', bandlab: 'BandLab' };
+            var bases = { spotify: 'https://open.spotify.com/artist/', apple_music: 'https://music.apple.com/', youtube: 'https://youtube.com/@', youtube_music: 'https://music.youtube.com/channel/', audiomack: 'https://audiomack.com/', soundcloud: 'https://soundcloud.com/', deezer: 'https://www.deezer.com/artist/', tidal: 'https://tidal.com/artist/', amazon_music: 'https://music.amazon.com/artists/', pandora: 'https://www.pandora.com/artist/', bandlab: 'https://www.bandlab.com/' };
             var h = '';
             Object.keys(labels).forEach(function(k) {
                 var v = links[k];
-                if (v && typeof v === 'string' && v.indexOf('http') === 0) {
-                    h += '<a href="' + v + '" target="_blank" rel="noopener" style="font-size:0.68rem;font-weight:600;color:#d8b4fe;background:rgba(124,58,237,0.18);border:1px solid rgba(124,58,237,0.45);border-radius:999px;padding:0.18rem 0.55rem;text-decoration:none;">' + labels[k] + '</a>';
+                if (v && typeof v === 'string') {
+                    var href = v.indexOf('http') === 0 ? v : (bases[k] || '') + v.replace(/^@/, '');
+                    if (href.indexOf('http') === 0) {
+                        h += '<a href="' + href + '" target="_blank" rel="noopener" style="font-size:0.68rem;font-weight:600;color:#d8b4fe;background:rgba(124,58,237,0.18);border:1px solid rgba(124,58,237,0.45);border-radius:999px;padding:0.18rem 0.55rem;text-decoration:none;">' + labels[k] + '</a>';
+                    }
                 }
             });
             box.innerHTML = h;
         } catch (e) {}
     }
+
+    var _scUser = null;
+    async function scSession() { if (_scUser !== null) return _scUser; try { var s = await db.auth.getSession(); _scUser = (s && s.data && s.data.session) ? s.data.session.user : false; } catch(e) { _scUser = false; } return _scUser; }
+    function scAgo(ts) { var m = Math.floor((Date.now() - new Date(ts).getTime()) / 60000); if (m < 1) return 'now'; if (m < 60) return m + 'm ago'; if (m < 1440) return Math.floor(m / 60) + 'h ago'; return Math.floor(m / 1440) + 'd ago'; }
+    window.toggleSongComments = function(songId) { var el = document.getElementById('sc-' + songId); if (!el) return; if (el.style.display === 'none') { el.style.display = 'block'; loadSongComments(songId); } else el.style.display = 'none'; };
+    window.loadSongComments = async function(songId) {
+        var el = document.getElementById('sc-' + songId); if (!el) return;
+        el.innerHTML = '<div style="font-size:0.8rem;color:rgba(168,85,247,0.6);">Loading...</div>';
+        try {
+            var r = await db.from('song_comments').select('*').eq('song_id', songId).order('created_at', { ascending: true }).limit(50);
+            var cs = r.data || []; var uids = [...new Set(cs.map(function(c) { return c.user_id; }).filter(Boolean))]; var pm = {};
+            if (uids.length) { var pr = await db.from('profiles').select('user_id,username,display_name').in('user_id', uids); (pr.data || []).forEach(function(p) { pm[p.user_id] = p; }); }
+            var u = await scSession();
+            var h = cs.length ? cs.map(function(c) { var pr2 = pm[c.user_id] || {}; return '<div style="padding:0.4rem 0;border-bottom:1px solid rgba(124,58,237,0.12);"><span style="font-weight:600;font-size:0.82rem;">' + esc(pr2.display_name || pr2.username || 'User') + '</span> <span style="font-size:0.7rem;color:rgba(234,230,255,0.4);">' + scAgo(c.created_at) + '</span><div style="font-size:0.85rem;">' + esc(c.text || '') + '</div></div>'; }).join('') : '<div style="font-size:0.8rem;color:rgba(168,85,247,0.5);padding:0.3rem 0;">No comments yet.</div>';
+            if (u) h += '<div style="display:flex;gap:0.5rem;margin-top:0.5rem;"><input id="scin-' + songId + '" placeholder="Comment on this song..." style="flex:1;padding:0.5rem;background:rgba(12,0,25,0.9);border:1px solid rgba(124,58,237,0.35);border-radius:8px;color:#eae6ff;" onkeypress="if(event.key===\'Enter\')sendSongComment(\'' + songId + '\')"><button onclick="sendSongComment(\'' + songId + '\')" style="padding:0.5rem 0.9rem;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer;">Post</button></div>';
+            else h += '<div style="font-size:0.78rem;color:rgba(234,230,255,0.5);margin-top:0.4rem;">Log in to comment.</div>';
+            el.innerHTML = h;
+        } catch(e) { el.innerHTML = '<div style="color:#ef4444;font-size:0.8rem;">' + e.message + '</div>'; }
+    };
+    window.sendSongComment = async function(songId) {
+        var u = await scSession(); if (!u) { alert('Log in to comment'); return; }
+        var inp = document.getElementById('scin-' + songId); if (!inp) return; var text = inp.value.trim(); if (!text) return;
+        try { var r = await db.from('song_comments').insert({ song_id: songId, user_id: u.id, text: text }); if (r.error) throw r.error; loadSongComments(songId); }
+        catch(e) { alert(e.message); }
+    };
 
     function togglePlay() {
         if (audio.paused) {
