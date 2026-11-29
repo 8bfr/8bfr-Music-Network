@@ -5,93 +5,73 @@
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com"></script>
 <script defer src="assets/js/site-shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .tag-chip{display:inline-block;padding:.45rem .9rem;margin:.25rem;border-radius:999px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.45);color:#d8b4fe;font-weight:600;font-size:.85rem;text-decoration:none;}
+  .tag-chip:hover{background:rgba(124,58,237,.35);color:#fff;}
+  .post-card{background:rgba(0,0,0,.45);border:1px solid rgba(124,58,237,.35);border-radius:14px;padding:1rem;margin-bottom:.9rem;}
+  .post-card img.post-media{width:100%;border-radius:10px;margin-top:.6rem;max-height:340px;object-fit:cover;}
+</style>
 </head>
 <body class="min-h-screen bg-[radial-gradient(ellipse_at_top,_#1a0022,_#000)] text-white font-[Poppins]">
 <div id="site-header"></div>
-<main class="max-w-6xl mx-auto px-4 py-10">
-<section class="rounded-2xl p-6 bg-black/50 border border-purple-700/40 shadow-xl">
-  <h2 class="text-2xl font-bold mb-2">Tags</h2>
-  <p class="text-purple-200">Glassy neon starter • Supabase-ready stub.</p>
-</section>
+<main class="max-w-3xl mx-auto px-4 py-10">
+  <h2 id="tagTitle" class="text-2xl font-bold mb-2">Tags</h2>
+  <p id="tagSub" class="text-purple-200 mb-6">Hashtags from posts across 8BFR. Tap one to see every post with it.</p>
+  <div id="tagMain"><p class="text-purple-300">Loading...</p></div>
 </main>
 <div id="site-footer"></div>
 <script defer src="assets/js/carousel.js"></script>
-<script defer src="assets/js/supabase.js"></script>
-  <!-- ADD THIS SCRIPT TO EVERY PAGE (except index.html where you want it always shown) -->
-<!-- Place it right before the closing </body> tag -->
-
 <script>
-// Avatar & Bubble Toggle System
-(function() {
-    // Create toggle button
-    const toggleBtn = document.createElement('button');
-    toggleBtn.id = 'avatarToggle';
-    toggleBtn.innerHTML = '👁️';
-    toggleBtn.title = 'Toggle Avatar/Bubbles';
-    toggleBtn.style.cssText = `
-        position: fixed;
-        top: 80px;
-        right: 20px;
-        z-index: 9999;
-        background: rgba(124, 58, 237, 0.9);
-        border: 2px solid rgba(124, 58, 237, 1);
-        color: white;
-        width: 50px;
-        height: 50px;
-        border-radius: 50%;
-        cursor: pointer;
-        font-size: 24px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-shadow: 0 4px 12px rgba(124, 58, 237, 0.5);
-        transition: all 0.3s ease;
-    `;
-    
-    toggleBtn.addEventListener('mouseenter', function() {
-        this.style.transform = 'scale(1.1)';
-    });
-    
-    toggleBtn.addEventListener('mouseleave', function() {
-        this.style.transform = 'scale(1)';
-    });
-    
-    document.body.appendChild(toggleBtn);
-    
-    // Load saved preference
-    let isHidden = localStorage.getItem('hideAvatarBubbles') === 'true';
-    
-    function updateVisibility() {
-        const elementsToToggle = [
-            document.getElementById('homeAvatarSwitcher'),
-            ...document.querySelectorAll('[id*="bubble"]'),
-            ...document.querySelectorAll('[class*="bubble"]'),
-            ...document.querySelectorAll('[id*="avatar"][id*="switcher"]')
-        ];
-        
-        elementsToToggle.forEach(el => {
-            if (el) {
-                el.style.display = isHidden ? 'none' : '';
-            }
-        });
-        
-        toggleBtn.innerHTML = isHidden ? '👁️‍🗨️' : '👁️';
-        toggleBtn.title = isHidden ? 'Show Avatar/Bubbles' : 'Hide Avatar/Bubbles';
-    }
-    
-    toggleBtn.addEventListener('click', function() {
-        isHidden = !isHidden;
-        localStorage.setItem('hideAvatarBubbles', isHidden);
-        updateVisibility();
-    });
-    
-    // Apply on load
-    updateVisibility();
-    
-    // Watch for dynamically added elements
-    const observer = new MutationObserver(updateVisibility);
-    observer.observe(document.body, { childList: true, subtree: true });
+const db = window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co','sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');
+function esc(s){return s?s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'):'';}
+function linkify(t){return t.replace(/#([A-Za-z0-9_]+)/g,'<a href="tags.html?tag=$1" style="color:#a855f7;text-decoration:none;font-weight:600;">#$1</a>').replace(/@([A-Za-z0-9_]+)/g,'<a href="profile.html?user=$1" style="color:#a855f7;text-decoration:none;font-weight:600;">@$1</a>');}
+function ago(ts){var m=Math.floor((Date.now()-new Date(ts).getTime())/60000);if(m<1)return 'now';if(m<60)return m+'m ago';if(m<1440)return Math.floor(m/60)+'h ago';return Math.floor(m/1440)+'d ago';}
+async function renderPosts(posts){
+  var main=document.getElementById('tagMain');
+  if(!posts.length){main.innerHTML='<p class="text-purple-300">No posts found with this tag yet.</p>';return;}
+  var ids=[];posts.forEach(function(p){if(ids.indexOf(p.user_id)===-1)ids.push(p.user_id);});
+  var profs={};
+  try{var r=await db.from('profiles').select('user_id,username,display_name,avatar_url').in('user_id',ids);(r.data||[]).forEach(function(p){profs[p.user_id]=p;});}catch(e){}
+  var h='';
+  posts.forEach(function(p){
+    var a=profs[p.user_id]||{};var name=a.display_name||a.username||'Member';
+    var av=a.avatar_url?'<img src="'+esc(a.avatar_url)+'" style="width:100%;height:100%;object-fit:cover;">':'<span style="font-size:1.1rem;">&#127925;</span>';
+    h+='<div class="post-card"><div style="display:flex;align-items:center;gap:.7rem;margin-bottom:.5rem;"><a href="profile.html?id='+p.user_id+'" style="width:42px;height:42px;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#7c3aed,#a855f7);display:flex;align-items:center;justify-content:center;flex-shrink:0;text-decoration:none;">'+av+'</a><div><a href="profile.html?id='+p.user_id+'" style="color:#fff;font-weight:700;text-decoration:none;">'+esc(name)+'</a><div style="font-size:.75rem;color:rgba(216,180,254,.7);">'+ago(p.created_at)+'</div></div></div>';
+    if(p.text)h+='<div style="line-height:1.55;word-break:break-word;">'+linkify(esc(p.text))+'</div>';
+    if(p.media&&p.media_type==='image')h+='<img class="post-media" src="'+esc(p.media)+'">';
+    if(p.media&&p.media_type==='video')h+='<video class="post-media" src="'+esc(p.media)+'" controls playsinline style="width:100%;border-radius:10px;margin-top:.6rem;max-height:340px;"></video>';
+    h+='<div style="margin-top:.55rem;font-size:.78rem;color:rgba(216,180,254,.75);">Likes: '+(p.likes||0)+' &nbsp; Comments: '+(p.comment_count||p.comments||0)+'</div></div>';
+  });
+  main.innerHTML=h;
+}
+(async function(){
+  var tag=new URLSearchParams(location.search).get('tag');
+  var main=document.getElementById('tagMain');
+  if(tag){
+    tag=tag.replace(/[^A-Za-z0-9_]/g,'');
+    document.getElementById('tagTitle').textContent='#'+tag;
+    document.title='#'+tag+' - 8BFR';
+    document.getElementById('tagSub').innerHTML='Every post tagged <b>#'+esc(tag)+'</b>. <a href="tags.html" style="color:#a855f7;">Browse all tags</a>';
+    try{
+      var r=await db.from('posts').select('id,user_id,text,media,media_type,created_at,likes,comment_count').ilike('text','%#'+tag+'%').eq('is_private',false).eq('hidden',false).order('created_at',{ascending:false}).limit(50);
+      if(r.error)throw r.error;
+      await renderPosts(r.data||[]);
+    }catch(e){main.innerHTML='<p style="color:#f87171;">Error: '+esc(e.message||'could not load posts')+'</p>';}
+  }else{
+    try{
+      var r=await db.from('posts').select('text').not('text','is',null).eq('is_private',false).eq('hidden',false).order('created_at',{ascending:false}).limit(300);
+      if(r.error)throw r.error;
+      var counts={},m,re=/#([A-Za-z0-9_]+)/g;
+      (r.data||[]).forEach(function(p){var seen={};while((m=re.exec(p.text||''))!==null){var t=m[1].toLowerCase();if(!seen[t]){seen[t]=1;counts[t]=(counts[t]||0)+1;}}});
+      var tags=Object.keys(counts).sort(function(a,b){return counts[b]-counts[a];}).slice(0,60);
+      if(!tags.length){main.innerHTML='<p class="text-purple-300">No hashtags in posts yet. Put #tags in your posts and they will show up here.</p>';return;}
+      var h='<div>';
+      tags.forEach(function(t){h+='<a class="tag-chip" href="tags.html?tag='+t+'">#'+esc(t)+' <span style="opacity:.65;font-weight:400;">('+counts[t]+')</span></a>';});
+      h+='</div>';
+      main.innerHTML=h;
+    }catch(e){main.innerHTML='<p style="color:#f87171;">Error: '+esc(e.message||'could not load tags')+'</p>';}
+  }
 })();
 </script>
-
 </body></html>

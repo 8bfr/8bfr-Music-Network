@@ -383,7 +383,7 @@
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.75rem;">'+
       '<span style="font-size:0.78rem;color:rgba(168,85,247,0.6);">'+ago(p.created_at)+' '+badges+'</span>'+
       '</div>'+mgmt+mH+
-      (p.text?'<div style="line-height:1.6;margin-bottom:0.75rem;font-size:0.95rem;">'+esc(p.text)+'</div>':'')+
+      (p.text?'<div style="line-height:1.6;margin-bottom:0.75rem;font-size:0.95rem;">'+linkify(esc(p.text))+'</div>':'')+
       '<div class="post-actions">'+
       '<button class="'+likedClass+'" onclick="likePost(\''+p.id+'\','+postIdx+')">❤️ <span id="lc-'+p.id+'">'+(p.likes||0)+'</span></button>'+
       '<button class="action-btn" onclick="toggleComments(\''+p.id+'\')">💬 '+(p.comment_count||0)+'</button>'+
@@ -471,14 +471,14 @@
       el.innerHTML=comments.map(function(c){
         var pr=pMap[c.user_id]||{};var name=pr.display_name||pr.username||'User';
         var canDel=currentUser&&(c.user_id===currentUser.id);
-        return '<div class="comment-item" id="cm-'+c.id+'"><div class="comment-author">'+esc(name)+' <span style="font-weight:400;color:rgba(234,230,255,0.4);font-size:0.7rem;">'+ago(c.created_at)+'</span></div><div class="comment-text">'+esc(c.text||c.content||'')+'</div><div class="comment-actions"><button class="comment-action" onclick="likeComment(\''+c.id+'\',\''+TABLE+'\')">❤️ '+(c.likes||0)+'</button><button class="comment-action" onclick="replyComment(\''+postId+'\',\''+esc(name)+'\')">↩️ Reply</button>'+(canDel?'<button class="comment-action" onclick="deleteComment(\''+c.id+'\',\''+postId+'\',\''+TABLE+'\')">🗑️</button>':'')+'</div></div>';
+        return '<div class="comment-item" id="cm-'+c.id+'"><div class="comment-author">'+esc(name)+' <span style="font-weight:400;color:rgba(234,230,255,0.4);font-size:0.7rem;">'+ago(c.created_at)+'</span></div><div class="comment-text">'+linkify(esc(c.text||c.content||''))+'</div><div class="comment-actions"><button class="comment-action" onclick="likeComment(\''+c.id+'\',\''+TABLE+'\')">❤️ '+(c.likes||0)+'</button><button class="comment-action" onclick="replyComment(\''+postId+'\',\''+esc(name)+'\')">↩️ Reply</button>'+(canDel?'<button class="comment-action" onclick="deleteComment(\''+c.id+'\',\''+postId+'\',\''+TABLE+'\')">🗑️</button>':'')+'</div></div>';
       }).join('');
     }catch(e){el.innerHTML='<div style="color:#ef4444;">'+e.message+'</div>';}
   }
   window.submitComment=async function(postId){
     if(!currentUser){alert('Sign in');return;}var inp=document.getElementById('commentInput-'+postId);var text=inp?inp.value.trim():'';if(!text)return;
     var TABLE='post_comments';try{var test=await db.from('post_comments').select('id').limit(1);if(test.error)TABLE='comments';}catch(e){TABLE='comments';}
-    try{await db.from(TABLE).insert({post_id:postId,user_id:currentUser.id,text:text,likes:0});inp.value='';loadComments(postId);}catch(e){alert(e.message);}
+    try{await db.from(TABLE).insert({post_id:postId,user_id:currentUser.id,text:text,likes:0});inp.value='';notifyMentions(text);loadComments(postId);}catch(e){alert(e.message);}
   };
   window.likeComment=async function(id,table){if(!currentUser)return;try{var r=await db.from(table).select('likes').eq('id',id).maybeSingle();var n=((r.data&&r.data.likes)||0)+1;await db.from(table).update({likes:n}).eq('id',id);var btn=document.querySelector('#cm-'+id+' .comment-action');if(btn)btn.textContent='❤️ '+n;}catch(e){}};
   window.replyComment=function(postId,name){var inp=document.getElementById('commentInput-'+postId);if(inp){inp.value='@'+name+' ';inp.focus();}};
@@ -506,6 +506,22 @@
       }
     }
   };
+  window.linkify=function(t){return t.replace(/#([A-Za-z0-9_]+)/g,'<a href="tags.html?tag=$1" style="color:#a855f7;text-decoration:none;font-weight:600;">#$1</a>').replace(/@([A-Za-z0-9_]+)/g,'<a href="profile.html?user=$1" style="color:#a855f7;text-decoration:none;font-weight:600;">@$1</a>');};
+  window.notifyMentions=async function(text){
+    try{
+      if(!text||!currentUser)return;var seen={},names=[],m,re=/@([A-Za-z0-9_]{2,30})/g;
+      while((m=re.exec(text))!==null){var u=m[1].toLowerCase();if(!seen[u]){seen[u]=1;names.push(m[1]);}}
+      if(!names.length)return;
+      var me=await db.from('profiles').select('display_name,username').eq('user_id',currentUser.id).maybeSingle();
+      var actor=(me.data?(me.data.display_name||me.data.username):null)||'Someone';
+      for(var i=0;i<names.length;i++){
+        var pr=await db.from('profiles').select('user_id').ilike('username',names[i]).maybeSingle();
+        if(pr.data&&pr.data.user_id&&pr.data.user_id!==currentUser.id){
+          await db.from('notifications').insert({recipient_id:pr.data.user_id,notif_type:'mention',metadata:{title:'You were mentioned',message:actor+' mentioned you on 8BFR',link:'profile.html?id='+currentUser.id},is_read:false});
+        }
+      }
+    }catch(e){}
+  };
   window.submitPost=async function(){
     if(!currentUser)return;var text=document.getElementById('postText').value.trim();var mt=document.getElementById('postMediaType').value;var mu=document.getElementById('postMediaUrl')?document.getElementById('postMediaUrl').value.trim():'';var priv=document.getElementById('postPrivate').checked;
     if(!text&&!mu){document.getElementById('postNotice').textContent='Write something';return;}
@@ -513,7 +529,7 @@
     var realType=mt;
     if(mt!=='text'&&mu){realType=/\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(mu)?'video':'image';}
     try{var r=await db.from('posts').insert({user_id:currentUser.id,text:text||null,media:(mt!=='text'&&mu)?mu:null,media_type:realType,likes:0,shares:0,favorites:0,reshares:0,comment_count:0,is_private:priv,hidden:false,pinned:false});
-    if(r.error)throw r.error;document.getElementById('postNotice').innerHTML='<span style="color:#4ade80;">Posted!</span>';
+    if(r.error)throw r.error;notifyMentions(text);document.getElementById('postNotice').innerHTML='<span style="color:#4ade80;">Posted!</span>';
     setTimeout(function(){closeCreatePost();document.getElementById('postText').value='';document.getElementById('postMediaUrl').value='';document.getElementById('postMediaPreview').innerHTML='';loadPosts(currentUser.id);},800);
     }catch(e){document.getElementById('postNotice').innerHTML='<span style="color:#ef4444;">'+e.message+'</span>';}btn.disabled=false;
   };
@@ -538,8 +554,9 @@
       try{var s=await db.auth.getSession();user=s?.data?.session?.user||null;}catch(e){}
       currentUser=user;
       var targetId=viewId||(user?user.id:null);
+      if(!viewId&&params.get('user')){try{var un=await db.from('profiles').select('user_id').ilike('username',params.get('user')).maybeSingle();if(un.data)targetId=un.data.user_id;}catch(e){}}
       if(!targetId){showError('Please <a href="login.html" style="color:#a855f7;">log in</a> to view your profile.');return;}
-      isOwnProfile=!viewId||(user&&viewId===user.id);
+      isOwnProfile=!!(user&&targetId===user.id);
       var pr=await db.from('profiles').select('*').eq('user_id',targetId).maybeSingle();
       if(pr.error){showError('Error: '+pr.error.message);return;}
       if(!pr.data){
@@ -619,7 +636,7 @@
     h+='<div style="flex:1;min-width:200px;">';
     h+='<div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">';
     h+='<h2 style="font-size:1.7rem;font-weight:800;margin-bottom:0.3rem;">'+(p.display_name||p.username||'Unknown')+vH+'</h2>';
-    if(isOwnProfile)h+='<div style="display:flex;gap:.4rem;"><button class="btn btn-ghost btn-sm" id="editToggleBtn" onclick="toggleEditPanel()">Edit Profile</button><button class="btn btn-ghost btn-sm" onclick="shareProfile()">Share</button></div>';
+    if(isOwnProfile)h+='<div style="display:flex;gap:.4rem;"><button class="btn btn-ghost btn-sm" id="editToggleBtn" onclick="toggleEditPanel()">Edit Profile</button><button class="btn btn-ghost btn-sm" onclick="location.href=\'saved.html\'">Saved</button><button class="btn btn-ghost btn-sm" onclick="shareProfile()">Share</button></div>';
     h+='</div>';
     h+='<div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.5rem;flex-wrap:wrap;">';
     h+='<span style="color:#a855f7;font-size:0.9rem;">'+roleDisplay+'</span>'+tierB;
@@ -1313,6 +1330,17 @@
         producer:producer||null, featured_artist:featured||null, lyrics:lyrics||null
       }).select('id').single();
       if(ir.error)throw new Error(ir.error.message);
+
+      // Notify followers about the new upload
+      try{
+        var fol=await db.from('follows').select('follower_id').eq('following_id',currentUser.id).limit(200);
+        if(fol.data&&fol.data.length){
+          var myNm=profileData?(profileData.display_name||profileData.username||'An artist'):'An artist';
+          var kind=isBeat?'beat':'song';
+          var nrows=fol.data.map(function(f){return{recipient_id:f.follower_id,notif_type:'new_song',metadata:{title:'New '+kind+' from '+myNm,message:myNm+' just uploaded "'+title+'"',link:'profile.html?id='+currentUser.id},is_read:false};});
+          await db.from('notifications').insert(nrows);
+        }
+      }catch(e){}
 
       // Auto-watermark beats: mix the cached 8BFR voice tag into the beat
       // in the browser (watermarker.js), upload the mixed copy, and store

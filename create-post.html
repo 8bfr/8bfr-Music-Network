@@ -609,6 +609,21 @@ async function bakeFilterIntoImage(blob){
     return await new Promise(function(res){cv.toBlob(function(b){res(b||blob);},'image/jpeg',0.92);});
   }catch(e){return blob;}
 }
+async function notifyMentions(text){
+try{
+if(!text||!currentUser)return;var seen={},names=[],m,re=/@([A-Za-z0-9_]{2,30})/g;
+while((m=re.exec(text))!==null){var u=m[1].toLowerCase();if(!seen[u]){seen[u]=1;names.push(m[1]);}}
+if(!names.length)return;
+var me=await db.from('profiles').select('display_name,username').eq('user_id',currentUser.id).maybeSingle();
+var actor=(me.data?(me.data.display_name||me.data.username):null)||'Someone';
+for(var i=0;i<names.length;i++){
+var pr=await db.from('profiles').select('user_id').ilike('username',names[i]).maybeSingle();
+if(pr.data&&pr.data.user_id&&pr.data.user_id!==currentUser.id){
+await db.from('notifications').insert({recipient_id:pr.data.user_id,notif_type:'mention',metadata:{title:'You were mentioned',message:actor+' mentioned you on 8BFR',link:'profile.html?id='+currentUser.id},is_read:false});
+}
+}
+}catch(e){}
+}
 async function publishPost(){
 if(_previewAudio){_previewAudio.pause();}
 if(!capturedBlob&&mode==='text'){captureTextPost();await new Promise(function(r){setTimeout(r,500);});}
@@ -627,6 +642,7 @@ var mediaUrl=pub.data.publicUrl;
 var post={user_id:currentUser.id,text:caption||'',media:mediaUrl,media_type:capturedType,is_private:false,song_id:postSongId||null,allow_download:postSongId?false:true};
 var ins=await db.from('posts').insert(post);
 if(ins.error)throw ins.error;
+await notifyMentions(caption);
 window.location.href='feed.html';
 }catch(e){
 alert('Post failed: '+e.message);

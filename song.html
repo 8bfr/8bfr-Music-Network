@@ -129,6 +129,7 @@
                 <div class="player-title" id="playerTitle">—</div>
                 <div class="player-artist" id="playerArtist">—</div>
             </div>
+            <div id="playerStores" style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;"></div>
             <div class="player-controls">
                 <button onclick="prevSong()" title="Previous">⏮</button>
                 <button class="play-main" id="playPauseBtn" onclick="togglePlay()" title="Play/Pause">▶</button>
@@ -352,11 +353,36 @@
         document.getElementById('playerBar').style.display = 'block';
         document.getElementById('playerTitle').textContent = s.title;
         document.getElementById('playerArtist').textContent = s.artist || 'Unknown';
+        loadStoreLinks(s);
         // ★ FIXED: use cover_art not cover_url
         document.getElementById('playerArt').innerHTML = s.cover_art ? '<img src="' + s.cover_art + '" alt="">' : '🎵';
 
         // ★ FIXED: safe play count increment (no rpc)
         try { db.from('songs').update({ play_count: (s.play_count || 0) + 1 }).eq('id', s.id); } catch(e) {}
+    }
+
+    var _storeCache = {};
+    async function loadStoreLinks(s) {
+        var box = document.getElementById('playerStores');
+        if (!box) return;
+        box.innerHTML = '';
+        if (!s.uploaded_by) return;
+        try {
+            if (!_storeCache[s.uploaded_by]) {
+                var r = await db.from('profiles').select('social_links').eq('user_id', s.uploaded_by).maybeSingle();
+                _storeCache[s.uploaded_by] = (r.data && r.data.social_links) || {};
+            }
+            var links = _storeCache[s.uploaded_by];
+            var labels = { spotify: 'Spotify', apple_music: 'Apple Music', youtube: 'YouTube', youtube_music: 'YT Music', audiomack: 'Audiomack', soundcloud: 'SoundCloud', deezer: 'Deezer', tidal: 'Tidal', amazon_music: 'Amazon', pandora: 'Pandora', bandlab: 'BandLab' };
+            var h = '';
+            Object.keys(labels).forEach(function(k) {
+                var v = links[k];
+                if (v && typeof v === 'string' && v.indexOf('http') === 0) {
+                    h += '<a href="' + v + '" target="_blank" rel="noopener" style="font-size:0.68rem;font-weight:600;color:#d8b4fe;background:rgba(124,58,237,0.18);border:1px solid rgba(124,58,237,0.45);border-radius:999px;padding:0.18rem 0.55rem;text-decoration:none;">' + labels[k] + '</a>';
+                }
+            });
+            box.innerHTML = h;
+        } catch (e) {}
     }
 
     function togglePlay() {

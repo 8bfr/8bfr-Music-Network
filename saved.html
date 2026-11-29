@@ -1,0 +1,71 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Saved Posts - 8BFR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script defer src="assets/js/site-shell.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .post-card{background:rgba(0,0,0,.45);border:1px solid rgba(124,58,237,.35);border-radius:14px;padding:1rem;margin-bottom:.9rem;}
+  .post-card img.post-media{width:100%;border-radius:10px;margin-top:.6rem;max-height:340px;object-fit:cover;}
+  .remove-btn{background:rgba(220,38,38,.15);border:1px solid rgba(220,38,38,.45);color:#fca5a5;border-radius:8px;padding:.3rem .7rem;font-size:.75rem;font-weight:600;cursor:pointer;}
+  .remove-btn:hover{background:rgba(220,38,38,.3);}
+</style>
+</head>
+<body class="min-h-screen bg-[radial-gradient(ellipse_at_top,_#1a0022,_#000)] text-white font-[Poppins]">
+<div id="site-header"></div>
+<main class="max-w-3xl mx-auto px-4 py-10">
+  <h2 class="text-2xl font-bold mb-2">Saved Posts</h2>
+  <p class="text-purple-200 mb-6">Posts you starred. Only you can see this list.</p>
+  <div id="savedMain"><p class="text-purple-300">Loading...</p></div>
+</main>
+<div id="site-footer"></div>
+<script defer src="assets/js/carousel.js"></script>
+<script>
+const db = window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co','sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');
+let currentUser=null;
+function esc(s){return s?s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'):'';}
+function linkify(t){return t.replace(/#([A-Za-z0-9_]+)/g,'<a href="tags.html?tag=$1" style="color:#a855f7;text-decoration:none;font-weight:600;">#$1</a>').replace(/@([A-Za-z0-9_]+)/g,'<a href="profile.html?user=$1" style="color:#a855f7;text-decoration:none;font-weight:600;">@$1</a>');}
+function ago(ts){var m=Math.floor((Date.now()-new Date(ts).getTime())/60000);if(m<1)return 'now';if(m<60)return m+'m ago';if(m<1440)return Math.floor(m/60)+'h ago';return Math.floor(m/1440)+'d ago';}
+window.removeSaved=async function(postId,btn){
+  if(!currentUser)return;
+  try{
+    await db.from('favorites').delete().eq('post_id',postId).eq('user_id',currentUser.id);
+    var card=btn.closest('.post-card');if(card)card.remove();
+    var main=document.getElementById('savedMain');
+    if(main&&!main.querySelector('.post-card'))main.innerHTML='<p class="text-purple-300">No saved posts yet. Tap the star on any post to save it here.</p>';
+  }catch(e){alert('Error: '+(e.message||'unknown'));}
+};
+(async function(){
+  var main=document.getElementById('savedMain');
+  try{
+    var s=await db.auth.getSession();currentUser=s&&s.data&&s.data.session?s.data.session.user:null;
+    if(!currentUser){main.innerHTML='<p class="text-purple-300">Please <a href="login.html" style="color:#a855f7;font-weight:600;">log in</a> to see your saved posts.</p>';return;}
+    var favs=await db.from('favorites').select('post_id,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false}).limit(100);
+    if(favs.error)throw favs.error;
+    var rows=favs.data||[];
+    if(!rows.length){main.innerHTML='<p class="text-purple-300">No saved posts yet. Tap the star on any post to save it here.</p>';return;}
+    var ids=rows.map(function(r){return r.post_id;});
+    var pr=await db.from('posts').select('id,user_id,text,media,media_type,created_at,likes,comment_count').in('id',ids);
+    if(pr.error)throw pr.error;
+    var byId={};(pr.data||[]).forEach(function(p){byId[p.id]=p;});
+    var posts=ids.map(function(id){return byId[id];}).filter(Boolean);
+    var aids=[];posts.forEach(function(p){if(aids.indexOf(p.user_id)===-1)aids.push(p.user_id);});
+    var profs={};
+    try{var r2=await db.from('profiles').select('user_id,username,display_name,avatar_url').in('user_id',aids);(r2.data||[]).forEach(function(p){profs[p.user_id]=p;});}catch(e){}
+    var h='';
+    posts.forEach(function(p){
+      var a=profs[p.user_id]||{};var name=a.display_name||a.username||'Member';
+      var av=a.avatar_url?'<img src="'+esc(a.avatar_url)+'" style="width:100%;height:100%;object-fit:cover;">':'<span style="font-size:1.1rem;">&#127925;</span>';
+      h+='<div class="post-card"><div style="display:flex;align-items:center;gap:.7rem;margin-bottom:.5rem;"><a href="profile.html?id='+p.user_id+'" style="width:42px;height:42px;border-radius:50%;overflow:hidden;background:linear-gradient(135deg,#7c3aed,#a855f7);display:flex;align-items:center;justify-content:center;flex-shrink:0;text-decoration:none;">'+av+'</a><div style="flex:1;"><a href="profile.html?id='+p.user_id+'" style="color:#fff;font-weight:700;text-decoration:none;">'+esc(name)+'</a><div style="font-size:.75rem;color:rgba(216,180,254,.7);">'+ago(p.created_at)+'</div></div><button class="remove-btn" onclick="removeSaved(\''+p.id+'\',this)">Remove</button></div>';
+      if(p.text)h+='<div style="line-height:1.55;word-break:break-word;">'+linkify(esc(p.text))+'</div>';
+      if(p.media&&p.media_type==='image')h+='<img class="post-media" src="'+esc(p.media)+'">';
+      if(p.media&&p.media_type==='video')h+='<video class="post-media" src="'+esc(p.media)+'" controls playsinline style="width:100%;border-radius:10px;margin-top:.6rem;max-height:340px;"></video>';
+      h+='<div style="margin-top:.55rem;font-size:.78rem;color:rgba(216,180,254,.75);">Likes: '+(p.likes||0)+' &nbsp; Comments: '+(p.comment_count||p.comments||0)+'</div></div>';
+    });
+    main.innerHTML=h||'<p class="text-purple-300">No saved posts yet.</p>';
+  }catch(e){main.innerHTML='<p style="color:#f87171;">Error: '+esc(e.message||'could not load saved posts')+'</p>';}
+})();
+</script>
+</body></html>
