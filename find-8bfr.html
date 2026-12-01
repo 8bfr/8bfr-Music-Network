@@ -284,6 +284,20 @@
         description:'A 2023 single release, written and composed by James J Siburt, 1 minute 37 seconds long.' }
     ];
 
+    let isOwner = false;
+    async function checkOwner(){
+      try{
+        const s = await sb.auth.getSession();
+        if(s && s.data && s.data.session){
+          const pr = await sb.from('profiles').select('role').eq('user_id', s.data.session.user.id).single();
+          if(pr.data && (pr.data.role === 'owner' || pr.data.role === 'co-owner')) isOwner = true;
+        }
+      }catch(e){}
+      if(!isOwner){
+        document.querySelectorAll('.add-btn').forEach(b => { b.style.display = 'none'; });
+      }
+    }
+
     let linkData = { platform:[], music:[], stores:[], affiliate:[], social:[], products:[] };
     let activeSection = null;
     let editId = null;           // null = adding new; a row id = editing that row
@@ -419,10 +433,10 @@
           if(preview && preview.indexOf('tiktok-embed') !== -1) hasTiktok = true;
           const media = mediaTag(item.media_url, item.media_type, 'entry-media');
           div.innerHTML = `
-            <div class="entry-actions">
+            ${isOwner ? `<div class="entry-actions">
               <button class="edit-btn" data-section="${section}" data-id="${item.id}" title="Edit">&#9998;</button>
               <button class="remove-x" data-section="${section}" data-id="${item.id}" title="Remove">✕</button>
-            </div>
+            </div>` : ''}
             <a class="entry-link" href="${escapeHtml(normalizeUrl(item.url))}" target="_blank" rel="noopener">${escapeHtml(item.name)}</a>
             ${item.description ? `<p class="desc">${escapeHtml(item.description)}</p>` : ''}
             ${preview || media}
@@ -443,10 +457,10 @@
           div.dataset.url = normalizeUrl(item.url || '');
           const media = mediaTag(item.media_url, item.media_type, '');
           div.innerHTML = `
-            <div class="entry-actions">
+            ${isOwner ? `<div class="entry-actions">
               <button class="edit-btn" data-section="products" data-id="${item.id}" title="Edit">&#9998;</button>
               <button class="remove-x" data-section="products" data-id="${item.id}" title="Remove">✕</button>
-            </div>
+            </div>` : ''}
             ${media}
             <div class="product-title">${escapeHtml(item.name || '')}</div>
           `;
@@ -634,6 +648,7 @@
 
     (async function init(){
       document.querySelectorAll('.entries').forEach(el => el.innerHTML = '<p class="empty-note">Loading…</p>');
+      await checkOwner();
       await loadData();
       render();
     })();

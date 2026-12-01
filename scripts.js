@@ -376,6 +376,7 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
       <a href="pricing.html" class="menu-chip">&#x1F4B3; Pricing</a>\
       <a href="donate.html" class="menu-chip">&#x2764;&#xFE0F; Donate</a>\
       <a href="affiliates.html" class="menu-chip">&#x1F91D; Affiliates</a>\
+      <a href="partners.html" class="menu-chip">&#x1F91D; Partners</a>\
       <a href="suggested-links.html" class="menu-chip">&#x1F517; Suggested Links</a>\
       <a href="products.html" class="menu-chip">&#x1F6CD;&#xFE0F; 8BFR Products</a>\
     </div>\
