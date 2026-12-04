@@ -93,6 +93,35 @@
 
         <form id="adForm">
             <div>
+                <label for="adMode">What do you want to do?</label>
+                <select id="adMode">
+                    <option value="new">Create a New Ad</option>
+                    <option value="renew">Renew One of My Ads</option>
+                </select>
+            </div>
+            <div id="renewFields" hidden>
+                <div>
+                    <label for="renewAdSelect">Your Ad</label>
+                    <select id="renewAdSelect"></select>
+                </div>
+                <p id="renewAdInfo" style="font-size:0.85rem;color:#c084fc;margin-bottom:1rem;"></p>
+                <div>
+                    <label for="renewDuration">Add Time * (in 7-day blocks)</label>
+                    <select id="renewDuration">
+                        <option value="7">7 Days (1 week)</option>
+                        <option value="14">14 Days (2 weeks)</option>
+                        <option value="21">21 Days (3 weeks)</option>
+                        <option value="28">28 Days (4 weeks)</option>
+                        <option value="35">35 Days (5 weeks)</option>
+                        <option value="42">42 Days (6 weeks)</option>
+                        <option value="49">49 Days (7 weeks)</option>
+                        <option value="56">56 Days (8 weeks)</option>
+                    </select>
+                </div>
+                <p style="font-size:0.8rem;color:#c084fc;margin-bottom:1rem;">Renewals are PayPal only. Your new time is added to the end of your current run, or starts today if the ad already ended.</p>
+            </div>
+            <div id="newFields">
+            <div>
                 <label for="adTitle">Ad Title *</label>
                 <input type="text" id="adTitle" required placeholder="Your ad headline">
             </div>
@@ -119,6 +148,7 @@
                     <option value="14">14 Days</option>
                     <option value="30">30 Days</option>
                 </select>
+            </div>
             </div>
             <div>
                 <label for="discountCode">Discount Code (PayPal only)</label>
@@ -186,11 +216,36 @@
 
         var discountData = null;
         var finalPrice = 5;
+        var adMode = 'new';
+        var myAds = [];
+        var selectedAd = null;
+        var WEEKLY = { carousel: 5, featured: 10 };
+
+        function adTypeOf(ad) {
+            if (!ad) return 'carousel';
+            if (ad.ad_type) return ad.ad_type;
+            var first = (ad.description || '').split('|')[0].trim();
+            return (first === 'featured' || first === 'carousel') ? first : 'carousel';
+        }
+
+        function adExpiry(ad) {
+            if (!ad) return null;
+            if (ad.expires_at) return new Date(ad.expires_at);
+            if (ad.created_at && ad.duration_days) return new Date(new Date(ad.created_at).getTime() + parseInt(ad.duration_days) * 86400000);
+            return null;
+        }
 
         function updatePrice() {
-            var type = document.getElementById('adType').value;
-            var duration = document.getElementById('adDuration').value;
-            var basePrice = PRICES[type][duration];
+            var type, duration, basePrice;
+            if (adMode === 'renew') {
+                var renewDays = parseInt(document.getElementById('renewDuration').value);
+                type = adTypeOf(selectedAd);
+                basePrice = selectedAd ? WEEKLY[type] * (renewDays / 7) : 0;
+            } else {
+                type = document.getElementById('adType').value;
+                duration = document.getElementById('adDuration').value;
+                basePrice = PRICES[type][duration];
+            }
             finalPrice = basePrice;
             if (discountData) {
                 var amt = parseFloat(discountData.discount_amount || 0);
@@ -202,6 +257,13 @@
             }
             document.getElementById('basePrice').textContent = '$' + basePrice.toFixed(2);
             document.getElementById('finalPrice').textContent = '$' + finalPrice.toFixed(2);
+
+            if (adMode === 'renew' && !selectedAd) {
+                var ppc0 = document.getElementById('paypal-button-container');
+                if (ppc0) ppc0.style.display = 'none';
+                var pps0 = document.getElementById('paypal-status');
+                if (pps0) { pps0.style.display = 'block'; pps0.textContent = 'Log in and pick one of your ads to renew.'; pps0.style.color = '#a855f7'; }
+            }
 
             var ppContainer = document.getElementById('paypal-button-container');
             var ppStat = document.getElementById('paypal-status');
@@ -230,14 +292,14 @@
                         if (!title || !link || !image) { alert('Please fill in all required fields'); return; }
                         b.disabled = true;
                         b.textContent = 'Submitting...';
-                        saveAdToDatabase('free_coupon', 'FREE-' + discountData.code);
+                        if (adMode === 'renew') { renewAdInDatabase('free_coupon', 'FREE-' + discountData.code); } else { saveAdToDatabase('free_coupon', 'FREE-' + discountData.code); }
                     });
                     ppContainer.parentNode.insertBefore(b, ppContainer);
                 }
             } else {
-                if (ppContainer) ppContainer.style.display = '';
+                if (ppContainer) ppContainer.style.display = (adMode === 'renew' && !selectedAd) ? 'none' : '';
                 if (ppStat) ppStat.style.display = '';
-                if (stripeBtn) stripeBtn.style.display = '';
+                if (stripeBtn) stripeBtn.style.display = (adMode === 'renew') ? 'none' : '';
                 var divider2 = document.querySelector('.divider');
                 if (divider2) divider2.style.display = '';
                 if (freeBtn) freeBtn.remove();
@@ -364,6 +426,7 @@
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ event_type: 'PAYMENT.CAPTURE.COMPLETED', resource: details })
                         }).catch(function(e) { console.warn('Webhook failed:', e); });
+                        if (adMode === 'renew') { return renewAdInDatabase('paypal', details.id); }
                         return saveAdToDatabase('paypal', details.id);
                     });
                 },
@@ -392,6 +455,7 @@
 
         // STRIPE - Payment Links (no backend needed)
         document.getElementById('stripe-button').addEventListener('click', function() {
+            if (adMode === 'renew') { alert('Renewals are PayPal only right now.'); return; }
             if (!validateForm()) return;
             var type = document.getElementById('adType').value;
             var duration = document.getElementById('adDuration').value;
@@ -413,6 +477,103 @@
             window.location.href = linkUrl;
         });
 
+        async function renewAdInDatabase(paymentMethod, paymentId) {
+            if (!sb || !selectedAd) { alert('Pick one of your ads to renew first.'); return; }
+            try {
+                var addedDays = parseInt(document.getElementById('renewDuration').value);
+                var now = new Date();
+                var cur = adExpiry(selectedAd);
+                var base = (cur && cur.getTime() > now.getTime()) ? cur : now;
+                var newExpiry = new Date(base.getTime() + addedDays * 86400000);
+                var newDuration = (parseInt(selectedAd.duration_days) || 0) + addedDays;
+                var newDesc = (selectedAd.description || '') + ' | renewed +' + addedDays + ' days | $' + finalPrice.toFixed(2) + ' | ' + paymentMethod + ' | ' + paymentId;
+                var upd = await sb.from('ads').update({
+                    expires_at: newExpiry.toISOString(),
+                    duration_days: newDuration,
+                    description: newDesc,
+                    status: 'approved',
+                    approved: true,
+                    approved_at: now.toISOString()
+                }).eq('id', selectedAd.id).select();
+                if (upd.error || !upd.data || !upd.data.length) {
+                    console.error('Renew error:', upd.error);
+                    alert('Error renewing ad. Your payment ID is ' + paymentId + ' - contact support and we will fix it.');
+                    return;
+                }
+                if (discountData) {
+                    await sb.from('discount_codes').update({ uses: (discountData.uses || 0) + 1 }).eq('code', discountData.code);
+                }
+                alert('Payment confirmed! Your ad now runs until ' + newExpiry.toDateString() + '.');
+                window.location.href = 'index.html';
+            } catch (err) {
+                console.error('Error:', err);
+                alert('Error: ' + err.message);
+            }
+        }
+
+        function showRenewInfo() {
+            var info = document.getElementById('renewAdInfo');
+            if (!selectedAd) { info.textContent = ''; return; }
+            var exp = adExpiry(selectedAd);
+            var wk = WEEKLY[adTypeOf(selectedAd)];
+            var rate = 'Renewal rate: $' + wk.toFixed(2) + ' per 7 days.';
+            info.textContent = exp ? ('Current run ' + (exp.getTime() > Date.now() ? 'ends ' : 'ended ') + exp.toDateString() + '. ' + rate) : rate;
+        }
+
+        async function loadMyAds() {
+            var sel = document.getElementById('renewAdSelect');
+            var info = document.getElementById('renewAdInfo');
+            if (!sb) { info.textContent = 'Database not available.'; return; }
+            var userRes = await sb.auth.getUser();
+            var user = userRes.data ? userRes.data.user : null;
+            if (!user) {
+                sel.innerHTML = '';
+                selectedAd = null;
+                info.textContent = 'Log in to see your ads.';
+                updatePrice();
+                return;
+            }
+            var res = await sb.from('ads').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
+            myAds = res.data || [];
+            sel.innerHTML = '';
+            if (!myAds.length) {
+                selectedAd = null;
+                info.textContent = 'You have no ads yet. Create a new ad first.';
+                updatePrice();
+                return;
+            }
+            myAds.forEach(function(ad, i) {
+                var opt = document.createElement('option');
+                var exp = adExpiry(ad);
+                var when = exp ? (exp.getTime() > Date.now() ? 'ends ' : 'ended ') + exp.toDateString() : 'no end date';
+                opt.value = i;
+                opt.textContent = (ad.title || 'Untitled ad') + ' (' + adTypeOf(ad) + ', ' + when + ')';
+                sel.appendChild(opt);
+            });
+            selectedAd = myAds[0];
+            sel.value = '0';
+            showRenewInfo();
+            updatePrice();
+        }
+
+        function applyMode() {
+            adMode = document.getElementById('adMode').value;
+            document.getElementById('newFields').hidden = (adMode === 'renew');
+            document.getElementById('renewFields').hidden = (adMode !== 'renew');
+            if (adMode === 'renew' && !myAds.length) { loadMyAds(); }
+            updatePrice();
+        }
+
+        document.getElementById('adMode').addEventListener('change', applyMode);
+        document.getElementById('renewAdSelect').addEventListener('change', function() {
+            var idx = parseInt(this.value);
+            selectedAd = myAds[idx] || null;
+            showRenewInfo();
+            updatePrice();
+        });
+        document.getElementById('renewDuration').addEventListener('change', updatePrice);
+
+        applyMode();
         updatePrice();
     })();
     </script>
