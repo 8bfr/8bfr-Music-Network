@@ -147,6 +147,8 @@
     const OWNER_ID = 'cb556180-f032-4b21-9470-1d786f2664ab';
     let currentTab = 'trending', currentUser = null, offset = 0;
     const PAGE = 20;
+    let feedAds = [], feedAdIdx = 0, feedPostCount = 0;
+    const AD_EVERY = 6;
     let COMMENT_TABLE = 'post_comments';
     try { const test = await db.from('post_comments').select('id').limit(1); if (test.error && test.error.message && test.error.message.includes('does not exist')) COMMENT_TABLE = 'comments'; } catch(e) { COMMENT_TABLE = 'comments'; }
     try { const { data: { session } } = await db.auth.getSession(); if (session) currentUser = session.user; } catch(e) {}
@@ -178,8 +180,27 @@
     });
     document.getElementById('loadMoreBtn').addEventListener('click',()=>{offset+=PAGE;loadFeed(true);});
 
+    function escHtml(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+    async function loadFeedAds(){
+      try{
+        const{data}=await db.from('ads').select('*').eq('status','approved').eq('approved',true).eq('ad_type','featured').gte('expires_at',new Date().toISOString()).order('approved_at',{ascending:false});
+        feedAds=(data||[]).filter(function(a){return a.image_url;});
+      }catch(e){feedAds=[];}
+    }
+    function renderFeedAd(ad){
+      const url=ad.link_url||ad.link||'buy-ad.html';
+      return '<div class="feed-card" style="padding:0;overflow:hidden;">'
+        +'<div style="padding:.55rem .9rem;font-size:.68rem;letter-spacing:.08em;color:#fbbf24;font-weight:700;">SPONSORED - FEATURED AD</div>'
+        +'<a href="'+escHtml(url)+'" target="_blank" rel="noopener" style="display:block;">'
+        +'<img src="'+escHtml(ad.image_url)+'" alt="'+escHtml(ad.title||'Advertisement')+'" style="width:100%;max-height:340px;object-fit:cover;display:block;" onerror="this.parentNode.parentNode.style.display=\'none\'">'
+        +'</a>'
+        +'<div style="padding:.6rem .9rem .8rem;"><a href="'+escHtml(url)+'" target="_blank" rel="noopener" style="color:#eae6ff;font-weight:600;text-decoration:none;">'+escHtml(ad.title||'Advertisement')+'</a>'
+        +'<div style="font-size:.72rem;color:rgba(168,85,247,.75);margin-top:.15rem;">Your ad here - <a href="buy-ad.html" style="color:#a855f7;">buy a Featured Ad</a></div></div>'
+        +'</div>';
+    }
+
     async function loadFeed(append){
-      if(!append){document.getElementById('feedLoading').style.display='block';document.getElementById('feedList').innerHTML='';document.getElementById('feedEmpty').style.display='none';document.getElementById('loadMoreBtn').style.display='none';}
+      if(!append){document.getElementById('feedLoading').style.display='block';document.getElementById('feedList').innerHTML='';document.getElementById('feedEmpty').style.display='none';document.getElementById('loadMoreBtn').style.display='none';feedPostCount=0;feedAdIdx=0;await loadFeedAds();}
       try{
         let posts=[];
         if(currentTab==='trending'){
@@ -224,7 +245,11 @@
           (lkr.data||[]).forEach(x=>likedSet[x.post_id]=true);(fvr.data||[]).forEach(x=>favSet[x.post_id]=true);
         }
         const fl=document.getElementById('feedList');
-        posts.forEach(post=>{fl.insertAdjacentHTML('beforeend',renderPost(post,pm[post.user_id]||{},likedSet[post.id],favSet[post.id]));});
+        posts.forEach(post=>{
+          fl.insertAdjacentHTML('beforeend',renderPost(post,pm[post.user_id]||{},likedSet[post.id],favSet[post.id]));
+          feedPostCount++;
+          if(feedAds.length&&feedPostCount%AD_EVERY===0){fl.insertAdjacentHTML('beforeend',renderFeedAd(feedAds[feedAdIdx%feedAds.length]));feedAdIdx++;}
+        });
         if(posts.length)loadBatchStickerReactions(posts.map(p=>p.id));
         hydratePollsFeed(posts);
         document.getElementById('loadMoreBtn').style.display=posts.length>=PAGE?'block':'none';
