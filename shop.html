@@ -172,9 +172,10 @@
   var COINS_KEY     = 'carrieCoins_v1';
   var OWNERSHIP_KEY = 'carrieOwnedItems_v1';
   var OWNER_EMAIL   = '8bfr.music@gmail.com';
-  var OWNER_PASS    = '197594773839*Ab4444';
   var USER_EMAIL_K  = 'carrieUserEmail_v1';
   var USER_PASS_K   = 'carrieUserPassword_v1';
+  var OWNER_TOKEN_K = 'carrieOwnerToken_v1';
+  var OWNER_CHECK_URL = 'https://8bfr-api.vercel.app/api/shop-owner-check';
 
   var coins      = 0;
   var ownedItems = [];
@@ -186,10 +187,63 @@
   var spinner    = document.getElementById('loadingSpinner');
   var content    = document.getElementById('shopContent');
 
-  function isOwnerLS() {
-    return localStorage.getItem(USER_EMAIL_K) === OWNER_EMAIL &&
-           localStorage.getItem(USER_PASS_K)  === OWNER_PASS;
+  function getOwnerToken() {
+    try {
+      var raw = localStorage.getItem(OWNER_TOKEN_K);
+      if (!raw) return null;
+      var parts = raw.split('.');
+      if (parts.length !== 2) return null;
+      var b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      var payload = JSON.parse(atob(b64));
+      if (!payload || payload.email !== OWNER_EMAIL) return null;
+      if (!payload.exp || payload.exp * 1000 < Date.now()) return null;
+      return raw;
+    } catch (e) { return null; }
   }
+
+  function isOwnerLS() {
+    return !!getOwnerToken();
+  }
+
+  // Exchange the locally stored Carrie login for a server-issued owner
+  // token. The password itself is only sent to the API for verification;
+  // shop owner status is based on the signed token, never a stored secret.
+  function exchangeOwnerToken() {
+    var email = localStorage.getItem(USER_EMAIL_K);
+    var pass  = localStorage.getItem(USER_PASS_K);
+    if (email !== OWNER_EMAIL || !pass) return;
+    fetch(OWNER_CHECK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email, password: pass })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok && d.token) {
+        localStorage.setItem(OWNER_TOKEN_K, d.token);
+        loadFromLocal(); updateBalance(); render();
+      }
+    }).catch(function () {});
+  }
+
+  // Manual unlock: double-click the coin balance, enter the owner password.
+  function ownerUnlock() {
+    var pass = window.prompt('Owner password:');
+    if (!pass) return;
+    fetch(OWNER_CHECK_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: OWNER_EMAIL, password: pass })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok && d.token) {
+        localStorage.setItem(OWNER_TOKEN_K, d.token);
+        loadFromLocal(); updateBalance(); render();
+        showAlert('Owner mode unlocked.', 'success');
+      } else {
+        showAlert('Owner unlock failed.', 'error');
+      }
+    }).catch(function () { showAlert('Owner unlock failed.', 'error'); });
+  }
+  if (balanceEl) balanceEl.addEventListener('dblclick', ownerUnlock);
 
   function isOwner() {
     if (window.CARRIE_SYNC) return window.CARRIE_SYNC.isOwner;
@@ -352,6 +406,7 @@
     if (!window.CARRIE_CLOSET_ITEMS) { setTimeout(init, 100); return; }
 
     loadFromLocal();
+    if (!getOwnerToken()) exchangeOwnerToken();
 
     // carrie-supabase-sync.js runs async — give it up to 3s to finish
     // then show the shop either way (localStorage is the fallback)
