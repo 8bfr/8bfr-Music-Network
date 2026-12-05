@@ -125,12 +125,20 @@ async function removeFeatured(songId){
   try{var{error}=await db.from('featured_songs').delete().eq('song_id',songId);if(error)throw error;await loadFeaturedSongs();}catch(e){alert('Error: '+e.message);}
 }
 
+async function removePickSong(songId){
+  if(!confirm('Remove this Owner Pick?'))return;
+  try{var{error}=await db.from('owner_picks_songs').delete().eq('song_id',songId);if(error)throw error;await loadFeaturedSongs();}catch(e){alert('Error: '+e.message);}
+}
+
 async function loadFeaturedSongs(){
   var spinner=document.getElementById('loadingSpinner'),list=document.getElementById('songsList'),empty=document.getElementById('emptyState');
   spinner.style.display='block';list.style.display='none';empty.style.display='none';
   try{
     var{data:featured,error}=await db.from('featured_songs').select('song_id').order('created_at',{ascending:false});
     if(error)throw error;
+    var{data:pickSongs}=await db.from('owner_picks_songs').select('song_id').order('created_at',{ascending:false});
+    var seenS={};(featured||[]).forEach(function(f){seenS[f.song_id]=1;});
+    (pickSongs||[]).forEach(function(pk){if(pk.song_id&&!seenS[pk.song_id]){featured.push({song_id:pk.song_id,_pick:true});seenS[pk.song_id]=1;}});
     if(!featured||!featured.length){empty.style.display='block';return;}
     var ids=featured.map(function(f){return f.song_id;}).filter(Boolean);
     var{data:songs}=await db.from('songs').select('id,title,artist,cover_art,song_url,uploaded_by,dummy_id,price,explicit').in('id',ids);
@@ -167,8 +175,7 @@ async function loadFeaturedSongs(){
       
       return'<div class="song-card">'+
         '<div style="position:absolute;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;pointer-events:none;">'+
-          '<span style="background:linear-gradient(135deg,#f59e0b,#d97706);color:white;padding:0.2rem 0.55rem;border-radius:20px;font-size:0.68rem;font-weight:700;">⭐ Owner Pick</span>'+
-          '<span style="background:rgba(0,255,136,0.12);border:1px solid #00ff88;color:#00ff88;padding:0.2rem 0.45rem;border-radius:4px;font-size:0.68rem;font-weight:600;">⭐ FEATURED</span>'+
+          (row._pick?'<span style="background:linear-gradient(135deg,#f59e0b,#d97706);color:white;padding:0.2rem 0.55rem;border-radius:20px;font-size:0.68rem;font-weight:700;">⭐ Owner Pick</span>':'<span style="background:rgba(0,255,136,0.12);border:1px solid #00ff88;color:#00ff88;padding:0.2rem 0.45rem;border-radius:4px;font-size:0.68rem;font-weight:600;">⭐ FEATURED</span>')+
         '</div>'+
         '<div style="display:flex;gap:1rem;align-items:center;margin-top:1.5rem;">'+
           '<div class="song-cover">'+coverInner+'</div>'+
@@ -181,7 +188,7 @@ async function loadFeaturedSongs(){
         '<div style="display:flex;gap:0.5rem;margin-top:0.75rem;">'+
           '<a href="'+profileLink+'" style="flex:1;display:block;text-align:center;padding:0.55rem;background:linear-gradient(135deg,#7c3aed,#a855f7);color:white;border-radius:8px;font-weight:600;font-size:0.85rem;text-decoration:none;">👤 View Artist</a>'+
         '</div>'+
-        (adminMode?'<button class="remove-btn" style="display:block;" onclick="removeFeatured(\''+s.id+'\')">❌ Remove Featured</button>':'')+
+        (adminMode?(row._pick?'<button class="remove-btn" style="display:block;" onclick="removePickSong(\''+s.id+'\')">❌ Remove Pick</button>':'<button class="remove-btn" style="display:block;" onclick="removeFeatured(\''+s.id+'\')">❌ Remove Featured</button>'):'')+
       '</div>';
     }).filter(Boolean).join('');
     

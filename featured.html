@@ -127,12 +127,20 @@ async function removeFeatured(id){
   try{var{error}=await db.from('featured_artists').delete().eq('id',id);if(error)throw error;await loadFeaturedArtists();}catch(e){alert('Error: '+e.message);}
 }
 
+async function removePick(id){
+  if(!confirm('Remove this Owner Pick?'))return;
+  try{var{error}=await db.from('owner_picks_artists').delete().eq('id',id);if(error)throw error;await loadFeaturedArtists();}catch(e){alert('Error: '+e.message);}
+}
+
 async function loadFeaturedArtists(){
   var spinner=document.getElementById('loadingSpinner'),grid=document.getElementById('featuredArtists'),empty=document.getElementById('emptyState');
   spinner.style.display='block';grid.style.display='none';empty.style.display='none';
   try{
     var{data:featured,error}=await db.from('featured_artists').select('id,user_id,dummy_id').order('created_at',{ascending:false});
     if(error)throw error;
+    var{data:picks}=await db.from('owner_picks_artists').select('id,user_id').order('created_at',{ascending:false});
+    var seenU={};(featured||[]).forEach(function(f){if(f.user_id)seenU[f.user_id]=1;});
+    (picks||[]).forEach(function(pk){if(pk.user_id&&!seenU[pk.user_id]){featured.push({id:pk.id,user_id:pk.user_id,dummy_id:null,_pick:true});seenU[pk.user_id]=1;}});
     if(!featured||!featured.length){empty.style.display='block';if(adminMode)populateDropdown([]);return;}
     
     // Collect IDs
@@ -158,6 +166,7 @@ async function loadFeaturedArtists(){
       var badges=Array.isArray(p.badges)?p.badges:[];
       var badgesHTML=badges.map(function(b){return'<span class="badge">'+(badgeEmoji[b]||'')+' '+b.toUpperCase()+'</span>';}).join('');
       if(isDummy)badgesHTML+='<span class="badge" style="background:rgba(0,217,255,0.15);border-color:rgba(0,217,255,0.4);color:#00d9ff;">🤖 AI ARTIST</span>';
+      if(row._pick)badgesHTML+='<span class="badge" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:white;border-color:#d97706;">&#11088; OWNER PICK</span>';
       var avInner=p.avatar_url?'<img src="'+p.avatar_url+'" onerror="this.parentNode.textContent=\'🎵\'">':'🎵';
       var verified=(isDummy?p.verified:p.verified_artist);
       
@@ -167,7 +176,7 @@ async function loadFeaturedArtists(){
         (badgesHTML?'<div class="artist-badges">'+badgesHTML+'</div>':'')+
         (p.bio?'<div style="text-align:center;font-size:0.9rem;color:#a855f7;opacity:0.8;margin-bottom:1rem;line-height:1.5;">'+p.bio+'</div>':'')+
         '<a href="'+profileLink+'" class="view-profile-btn">👤 View Profile</a>'+
-        (adminMode?'<button class="remove-btn" style="display:block;" onclick="removeFeatured(\''+row.id+'\')">❌ Remove Featured</button>':'')+
+        (adminMode?(row._pick?'<button class="remove-btn" style="display:block;" onclick="removePick(\''+row.id+'\')">❌ Remove Pick</button>':'<button class="remove-btn" style="display:block;" onclick="removeFeatured(\''+row.id+'\')">❌ Remove Featured</button>'):'')+
       '</div>';
     }).filter(Boolean).join('');
     
