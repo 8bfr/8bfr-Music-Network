@@ -84,6 +84,18 @@
         </div>
 
         <div class="card">
+            <h2>Give Ad Credit</h2>
+            <p style="color: var(--text-dim); font-size: 0.9rem; margin-bottom: 1rem;">Add dollar ad credit to a member's account. They can spend it on ads or renewals any time from the Buy Ad page. The member gets a bell notification.</p>
+            <div style="display: grid; gap: 0.6rem; max-width: 560px;">
+                <input type="text" id="creditSearch" placeholder="Search member by username or name..." style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                <select id="creditUser" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);"><option value="">-- search above, then pick the member --</option></select>
+                <input type="number" id="creditGiftAmount" placeholder="Amount in dollars (e.g. 10)" min="1" step="1" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                <button onclick="giveAdCredit()" style="padding: 0.7rem; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 700; border: none; cursor: pointer;">Give Ad Credit</button>
+                <div id="creditGiftMsg" style="font-size: 0.9rem;"></div>
+            </div>
+        </div>
+
+        <div class="card">
             <h2>⏳ Pending Approval</h2>
             <div id="pendingAds">Loading...</div>
         </div>
@@ -387,7 +399,56 @@
                 clearTimeout(giftSearchTimer);
                 giftSearchTimer = setTimeout(searchGiftUsers, 350);
             });
+            var cs = document.getElementById('creditSearch');
+            if (cs) cs.addEventListener('input', function() {
+                clearTimeout(giftSearchTimer);
+                giftSearchTimer = setTimeout(searchCreditUsers, 350);
+            });
         });
+        async function searchCreditUsers() {
+            var q = document.getElementById('creditSearch').value.trim();
+            var sel = document.getElementById('creditUser');
+            if (q.length < 2) { sel.innerHTML = '<option value="">-- search above, then pick the member --</option>'; return; }
+            try {
+                var res = await s.from('profiles').select('user_id,username,display_name').or('username.ilike.%' + q + '%,display_name.ilike.%' + q + '%').limit(20);
+                sel.innerHTML = '';
+                (res.data || []).forEach(function(p) {
+                    var o = document.createElement('option');
+                    o.value = p.user_id;
+                    o.textContent = (p.display_name || p.username || 'Member') + ' (@' + (p.username || '') + ')';
+                    sel.appendChild(o);
+                });
+                if (!sel.options.length) sel.innerHTML = '<option value="">No members found</option>';
+            } catch (e) { console.error('credit search:', e); }
+        }
+        async function giveAdCredit() {
+            var msg = document.getElementById('creditGiftMsg');
+            var userId = document.getElementById('creditUser').value;
+            var amt = parseFloat(document.getElementById('creditGiftAmount').value);
+            if (!userId) { msg.textContent = 'Pick a member first.'; msg.style.color = 'var(--danger)'; return; }
+            if (!amt || amt <= 0) { msg.textContent = 'Enter an amount over $0.'; msg.style.color = 'var(--danger)'; return; }
+            var ins = await s.from('ad_credit_transactions').insert({
+                user_id: userId,
+                amount_cents: Math.round(amt * 100),
+                kind: 'owner_gift',
+                note: 'Ad credit gift from owner'
+            });
+            if (ins.error) {
+                msg.textContent = 'Error: ' + ins.error.message;
+                msg.style.color = 'var(--danger)';
+                return;
+            }
+            try {
+                await s.from('notifications').insert({
+                    recipient_id: userId,
+                    notif_type: 'ad_credit',
+                    metadata: { title: 'You got ad credit!', message: 'The owner added $' + amt.toFixed(2) + ' in ad credit to your account. Spend it any time on the Buy Ad page.', link: 'buy-ad.html' },
+                    is_read: false
+                });
+            } catch (e) {}
+            msg.textContent = 'Gave $' + amt.toFixed(2) + ' ad credit and notified the member.';
+            msg.style.color = 'var(--success)';
+        }
         async function searchGiftUsers() {
             var q = document.getElementById('giftSearch').value.trim();
             var sel = document.getElementById('giftUser');
