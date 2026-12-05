@@ -1038,7 +1038,33 @@ var conversationHistory = [];
 var toolPlatform = '';
 var PLATFORM_CHAR_LIMITS = {'TikTok': 250};
 
+// Daily AI-use allowance by membership tier (Free 10, VIP 25, Creator Pro 50, Elite unlimited).
+// Counted in api_usage (endpoint 'ai-studio'), the same table the Stem Splitter quota uses.
+async function aiDailyGate(){
+  try{
+    if(typeof isOwnerOrCoOwner!=='undefined'&&isOwnerOrCoOwner)return true;
+    var db=window._8bfrDb; if(!db)return true;
+    var ures=await db.auth.getUser(); var user=ures&&ures.data&&ures.data.user;
+    if(!user){var sres=await db.auth.getSession(); user=sres&&sres.data&&sres.data.session&&sres.data.session.user;}
+    if(!user)return true;
+    var tier=window._userTier||'free';
+    var LIMITS={free:10,vip:25,pro:50,'creator-pro':50,'artist-pro':50,elite:9999,owner:9999};
+    var limit=(tier in LIMITS)?LIMITS[tier]:10;
+    if(limit>=9999)return true;
+    var start=new Date(); start.setHours(0,0,0,0);
+    var res=await db.from('api_usage').select('id').eq('user_id',user.id).eq('endpoint','ai-studio').gte('created_at',start.toISOString());
+    var count=(res.data||[]).length;
+    if(count>=limit){
+      showError('You have used all '+limit+' of your AI tool uses for today on your current plan. Upgrade for more: VIP = 25/day, Creator Pro = 50/day, Elite = unlimited. See the Pricing page.');
+      return false;
+    }
+    await db.from('api_usage').insert({user_id:user.id,endpoint:'ai-studio',success:true});
+    return true;
+  }catch(e){console.warn('AI daily gate:',e);return true;}
+}
+
 async function runAiTool(values, isFollowUp){
+  if(!(await aiDailyGate()))return;
   var prompt = isFollowUp ? values.followUpText : currentTool.buildPrompt(values);
 
   if(!isFollowUp){
