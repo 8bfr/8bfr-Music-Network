@@ -57,6 +57,33 @@
         <div class="stats-bar" id="statsBar"></div>
 
         <div class="card">
+            <h2>🎁 Give Free Ad Space</h2>
+            <p style="color: var(--text-dim); font-size: 0.9rem; margin-bottom: 1rem;">Create a live ad for a member at no charge. It is approved instantly and the member gets a bell notification.</p>
+            <div style="display: grid; gap: 0.6rem; max-width: 560px;">
+                <input type="text" id="giftSearch" placeholder="Search member by username or name..." style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                <select id="giftUser" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);"><option value="">-- search above, then pick the member --</option></select>
+                <input type="text" id="giftTitle" placeholder="Ad title" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                <input type="text" id="giftImage" placeholder="Image URL (https://...)" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                <input type="text" id="giftLink" placeholder="Link URL (https://...)" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+                    <select id="giftType" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                        <option value="featured">Featured Ad (Home + Feed + Ads Page)</option>
+                        <option value="carousel">Main Ad (Ads Page)</option>
+                    </select>
+                    <select id="giftDays" style="padding: 0.6rem; border-radius: 8px; background: #150826; border: 1px solid var(--border); color: var(--text);">
+                        <option value="7">7 days</option>
+                        <option value="14">14 days</option>
+                        <option value="30" selected>30 days</option>
+                        <option value="60">60 days</option>
+                        <option value="90">90 days</option>
+                    </select>
+                </div>
+                <button onclick="giveFreeAd()" style="padding: 0.7rem; border-radius: 8px; background: var(--primary); color: #fff; font-weight: 700; border: none; cursor: pointer;">Give Free Ad</button>
+                <div id="giftMsg" style="font-size: 0.9rem;"></div>
+            </div>
+        </div>
+
+        <div class="card">
             <h2>⏳ Pending Approval</h2>
             <div id="pendingAds">Loading...</div>
         </div>
@@ -351,6 +378,75 @@
             } catch (e) {
                 alert('Error: ' + e.message);
             }
+        }
+
+        var giftSearchTimer = null;
+        document.addEventListener('DOMContentLoaded', function() {
+            var gs = document.getElementById('giftSearch');
+            if (gs) gs.addEventListener('input', function() {
+                clearTimeout(giftSearchTimer);
+                giftSearchTimer = setTimeout(searchGiftUsers, 350);
+            });
+        });
+        async function searchGiftUsers() {
+            var q = document.getElementById('giftSearch').value.trim();
+            var sel = document.getElementById('giftUser');
+            if (q.length < 2) { sel.innerHTML = '<option value="">-- search above, then pick the member --</option>'; return; }
+            try {
+                var res = await s.from('profiles').select('user_id,username,display_name').or('username.ilike.%' + q + '%,display_name.ilike.%' + q + '%').limit(20);
+                sel.innerHTML = '';
+                (res.data || []).forEach(function(p) {
+                    var o = document.createElement('option');
+                    o.value = p.user_id;
+                    o.textContent = (p.display_name || p.username || 'Member') + ' (@' + (p.username || '') + ')';
+                    sel.appendChild(o);
+                });
+                if (!sel.options.length) sel.innerHTML = '<option value="">No members found</option>';
+            } catch (e) { console.error('gift search:', e); }
+        }
+        async function giveFreeAd() {
+            var msg = document.getElementById('giftMsg');
+            var userId = document.getElementById('giftUser').value;
+            var title = document.getElementById('giftTitle').value.trim();
+            var imageUrl = document.getElementById('giftImage').value.trim();
+            var linkUrl = document.getElementById('giftLink').value.trim();
+            var type = document.getElementById('giftType').value;
+            var days = parseInt(document.getElementById('giftDays').value) || 30;
+            if (!userId) { msg.textContent = 'Pick a member first.'; msg.style.color = 'var(--danger)'; return; }
+            if (!title || !imageUrl || !linkUrl) { msg.textContent = 'Title, image URL, and link URL are all required.'; msg.style.color = 'var(--danger)'; return; }
+            var now = new Date();
+            var expiry = new Date(now.getTime() + days * 86400000);
+            var adData = {
+                user_id: userId,
+                title: title,
+                link_url: linkUrl,
+                link: linkUrl,
+                image_url: imageUrl,
+                ad_type: type,
+                duration_days: days,
+                expires_at: expiry.toISOString(),
+                description: type + ' | ' + days + ' days | $0 | owner_gift | FREE',
+                status: 'approved',
+                approved: true,
+                approved_at: now.toISOString()
+            };
+            var ins = await s.from('ads').insert(adData).select();
+            if (ins.error || !ins.data || !ins.data.length) {
+                msg.textContent = 'Error: ' + (ins.error ? ins.error.message : 'insert returned no row');
+                msg.style.color = 'var(--danger)';
+                return;
+            }
+            try {
+                await s.from('notifications').insert({
+                    recipient_id: userId,
+                    notif_type: 'ad_approved',
+                    metadata: { title: 'You got free ad space!', message: 'The owner gave you a free ' + (type === 'featured' ? 'Featured' : 'Main') + ' ad: "' + title + '" - it is live now and runs for ' + days + ' days.', link: 'index.html' },
+                    is_read: false
+                });
+            } catch (e) {}
+            msg.textContent = 'Free ad is live for ' + days + ' days and the member was notified.';
+            msg.style.color = 'var(--success)';
+            loadAds();
         }
 
         async function denyAd(id) {
