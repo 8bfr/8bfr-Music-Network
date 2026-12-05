@@ -1514,3 +1514,38 @@ function timeLeft(expiresAt){
 
 window.aiGen={save:save,load:load,remove:remove,cleanExpired:cleanExpired,downloadAll:downloadAll,timeLeft:timeLeft};
 })();
+
+/* Owner site settings: apply the banner + maintenance mode saved in owner-settings.html (site_settings). Defensive: does nothing if the table/row is absent. */
+(function(){
+  function apply(){
+    try{
+      if(!window.supabase||!window.supabase.createClient)return;
+      var db=window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co','sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');
+      db.from('site_settings').select('*').limit(1).then(function(res){
+        try{
+          var st=res&&res.data&&res.data[0]; if(!st)return;
+          if(st.show_banner&&st.banner_text&&!document.getElementById('siteOwnerBanner')){
+            var b=document.createElement('div');
+            b.id='siteOwnerBanner';
+            b.style.cssText='background:linear-gradient(90deg,#7c3aed,#a855f7);color:#fff;text-align:center;padding:.55rem 1rem;font-size:.9rem;font-weight:600;position:relative;z-index:999;';
+            b.textContent=st.banner_text;
+            document.body.insertBefore(b,document.body.firstChild);
+          }
+          if(st.maintenance_mode){
+            db.auth.getSession().then(function(sr){
+              var u=sr&&sr.data&&sr.data.session&&sr.data.session.user;
+              if(u&&u.id==='cb556180-f032-4b21-9470-1d786f2664ab')return; // owner bypasses
+              if(document.getElementById('siteMaintOverlay'))return;
+              var o=document.createElement('div');
+              o.id='siteMaintOverlay';
+              o.style.cssText='position:fixed;inset:0;background:rgba(5,0,12,.96);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1.5rem;';
+              o.innerHTML='<div style="max-width:480px;text-align:center;color:#eae6ff;"><div style="font-size:2rem;font-weight:800;margin-bottom:.75rem;">8BFR is down for maintenance</div><div style="color:#c4b5fd;line-height:1.6;">'+(st.maintenance_message?String(st.maintenance_message).replace(/</g,'&lt;'):'We are making improvements. Please check back soon.')+'</div><div style="margin-top:1.25rem;"><a href="login.html" style="color:#a855f7;font-weight:700;">Owner / staff login</a></div></div>';
+              document.body.appendChild(o);
+            });
+          }
+        }catch(e){}
+      });
+    }catch(e){}
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
+})();
