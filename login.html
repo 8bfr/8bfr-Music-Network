@@ -227,6 +227,12 @@
 
   <div id="msgBox" class="msg"></div>
 
+  <div id="resendBox" style="display:none;margin:.5rem 0;padding:.75rem;border:1px solid rgba(124,58,237,.4);border-radius:10px;background:rgba(124,58,237,.08);">
+    <p style="font-size:.85rem;color:#c9c2e0;margin-bottom:.5rem;">Your email is not confirmed yet. Click the confirmation link in the email we sent when you signed up - and check your spam folder, it often lands there. No email? Resend it:</p>
+    <button type="button" id="resendConfirmBtn" onclick="resendConfirmation()" style="width:100%;padding:.7rem;border:none;border-radius:10px;background:#7c3aed;color:#fff;font-weight:800;cursor:pointer;">Resend Confirmation Email</button>
+    <div id="resendMsg" style="font-size:.8rem;margin-top:.5rem;"></div>
+  </div>
+
   <div class="field">
     <label for="email">Email Address</label>
     <input type="email" id="email" placeholder="you@example.com" autocomplete="email">
@@ -286,6 +292,8 @@
     const box = document.getElementById('msgBox');
     box.className = 'msg';
     box.textContent = '';
+    const rb = document.getElementById('resendBox');
+    if (rb) rb.style.display = 'none';
   }
 
   async function doLogin() {
@@ -349,7 +357,7 @@
     } catch(err) {
       let m = err.message || 'Login failed.';
       if (m.includes('Invalid login') || m.includes('invalid_credentials')) m = 'Incorrect email or password.';
-      if (m.includes('Email not confirmed')) m = 'Please confirm your email before logging in. Check your inbox.';
+      if (m.includes('Email not confirmed')) { m = 'Please confirm your email before logging in. Check your inbox and your spam folder.'; document.getElementById('resendBox').style.display = 'block'; }
       showMsg('⚠️ ' + m, 'error');
       btn.disabled = false;
       btn.innerHTML = '🔑 Log In';
@@ -371,6 +379,24 @@
     } catch(e) {
       showMsg('⚠️ ' + e.message, 'error');
     }
+  }
+
+  async function resendConfirmation() {
+    const email = document.getElementById('email').value.trim();
+    const msg = document.getElementById('resendMsg');
+    const btn = document.getElementById('resendConfirmBtn');
+    if (!email || !email.includes('@')) { msg.style.color = '#fca5a5'; msg.textContent = 'Enter your email address above first.'; return; }
+    btn.disabled = true; btn.textContent = 'Sending...';
+    try {
+      const { error } = await db.auth.resend({ type: 'signup', email: email, options: { emailRedirectTo: window.location.origin + '/login.html' } });
+      if (error) throw error;
+      msg.style.color = '#34d399';
+      msg.textContent = 'Confirmation email sent. Check your inbox and your spam folder, click the link in the email, then log in.';
+    } catch(e) {
+      msg.style.color = '#fca5a5';
+      msg.textContent = 'Could not resend: ' + (e.message || 'unknown error');
+    }
+    btn.disabled = false; btn.textContent = 'Resend Confirmation Email';
   }
 
   // Enter key to submit
