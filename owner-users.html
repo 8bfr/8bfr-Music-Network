@@ -179,6 +179,12 @@ select.search-input{cursor:pointer;appearance:auto;}
             <option value="true">Yes - posts go live instantly</option>
         </select>
         <div style="font-size:.72rem;color:rgba(234,230,255,.5);margin:-.4rem 0 .6rem;">Trusted members skip the approval queue. You are still notified of every post.</div>
+        <label>Temporary Password (only if the member is locked out)</label>
+        <div style="display:flex;gap:.5rem;align-items:center;">
+            <input type="text" id="editTempPass" placeholder="Leave blank to keep their password" style="flex:1;">
+            <button type="button" onclick="ownerSetTempPassword()" style="padding:.55rem 1rem;border-radius:8px;background:#7c3aed;color:#fff;border:none;font-weight:700;cursor:pointer;">Set Password</button>
+        </div>
+        <div style="font-size:.72rem;color:rgba(234,230,255,.5);margin:-.4rem 0 .6rem;">At least 6 characters. Takes effect right away - give it to the member, and they change it in their own Settings after logging in.</div>
         <label>Badges (tap to toggle)</label>
         <div id="badgeGrid" style="display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.75rem;"></div>
         <div class="modal-btns">
@@ -515,6 +521,7 @@ function openEdit(uid){
     document.getElementById('editCoins').value=u.coins||0;
     document.getElementById('editPointsNow').textContent=u.algorithm_points||0;
     document.getElementById('addPointsAmt').value='';
+    document.getElementById('editTempPass').value='';
     document.getElementById('hideProfileBtn').textContent=u.hidden?'Unhide Profile':'Hide Profile';
     document.getElementById('editTier').value=u.subscription_tier||'free';
     document.getElementById('editVerifiedArtist').value=u.verified_artist?'true':'false';
@@ -610,6 +617,28 @@ async function saveEdit(){
     renderUsers(currentTab==='browse'?allUsers:null);
     if(currentTab!=='browse')switchTab(currentTab,document.querySelector('.tab.active'));
     loadRoleCounts();
+}
+
+async function ownerSetTempPassword(){
+    var uid=document.getElementById('editUserId').value;
+    var pass=document.getElementById('editTempPass').value.trim();
+    if(!pass){alert('Type a temporary password first.');return;}
+    if(pass.length<6){alert('Password must be at least 6 characters.');return;}
+    if(uid===OWNER_ID){alert('This is your own account - change your password in your Settings.');return;}
+    var sess=await db.auth.getSession();
+    var token=sess&&sess.data&&sess.data.session?sess.data.session.access_token:null;
+    if(!token){alert('Owner session not found - refresh and try again.');return;}
+    try{
+        var r=await fetch('https://8bfr-api.vercel.app/api/reset-password',{
+            method:'POST',
+            headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+            body:JSON.stringify({user_id:uid,password:pass})
+        });
+        var data=await r.json();
+        if(!r.ok||!data.ok)throw new Error(data.error||('HTTP '+r.status));
+        document.getElementById('editTempPass').value='';
+        alert('Temporary password set. Give it to the member - they log in with it, then change it in their Settings.');
+    }catch(e){alert('Error: '+(e.message||'unknown'));}
 }
 
 function openRoleModal(uid){
