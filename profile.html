@@ -1070,7 +1070,7 @@
       var credits='';
       if(s.featured_artist)credits+=' ft. '+esc(s.featured_artist);
       if(s.producer)credits+='<span style="font-size:0.7rem;color:rgba(168,85,247,0.5);margin-left:0.3rem;">prod. '+esc(s.producer)+'</span>';
-      var shareBtn='<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();shareSongFromProfile(\''+esc(s.title||'Untitled').replace(/'/g,'')+'\',\''+esc(s.artist||'').replace(/'/g,'')+'\')" style="flex-shrink:0;padding:0.3rem 0.6rem;font-size:0.72rem;">Share</button>';
+      var shareBtn='<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();shareSongFromProfile(\''+s.id+'\',\''+esc(s.title||'Untitled').replace(/'/g,'')+'\',\''+esc(s.artist||'').replace(/'/g,'')+'\',\''+esc(s.cover_art||'').replace(/'/g,'')+'\')" style="flex-shrink:0;padding:0.3rem 0.6rem;font-size:0.72rem;">Share</button>';
       var playUrl=s.song_url;
       if(s.is_beat&&s.watermarked_url&&!isOwnProfile)playUrl=s.watermarked_url;
       (window._songOwners=window._songOwners||{})[s.id]=s.uploaded_by||null;
@@ -1906,6 +1906,7 @@ document.getElementById('tipModal').addEventListener('click',function(e){if(e.ta
 <script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
 <script src="watermarker.js" defer></script>
 <script src="scripts.js" defer></script>
+<script src="share-kit.js" defer></script>
 
 
 <script>
@@ -1944,7 +1945,8 @@ document.getElementById('tipModal').addEventListener('click',function(e){if(e.ta
 function needLogin(){alert('Log in or sign up free to follow, friend, message and tip members.');location.href='login.html';}
 function shareProfile(){
     var name=profileData?profileData.display_name||profileData.username||'':'';
-    var url=window.location.href;
+    if(window.Share&&profileData&&profileData.user_id){Share.profile(profileData.user_id, name+' on 8BFR', (profileData.bio||'').substring(0,160), profileData.avatar_url||'');return;}
+    var url=(profileData&&profileData.user_id)?'https://8bfr-api.vercel.app/api/share?type=profile&id='+profileData.user_id:window.location.href;
     var text='Check out '+name+' on 8BFR Music Network! '+url;
     function copyFallback(){
         function done(){alert('Profile link copied!');}
@@ -1971,13 +1973,16 @@ function shareProfile(){
     }
 }
 
-function shareSongFromProfile(title,artist){
+function shareSongFromProfile(id,title,artist,cover){
     var text='Check out "'+title+'" by '+(artist||'Unknown')+' on 8BFR Music Network!';
-    var url=window.location.href;
+    if(window.Share&&id){Share.song(id, title+' \u2014 '+(artist||'Unknown'), text, cover||'');return;}
+    var url='https://8bfr-api.vercel.app/api/share?type=song&id='+id;
     if(navigator.share){
         navigator.share({title:title,text:text,url:url}).catch(function(){});
+    }else if(navigator.clipboard){
+        navigator.clipboard.writeText(text+' '+url).then(function(){alert('Song link copied!');}).catch(function(){window.prompt('Copy the song link:',url);});
     }else{
-        navigator.clipboard.writeText(text+' '+url).then(function(){alert('Song link copied!');}).catch(function(){});
+        window.prompt('Copy the song link:',url);
     }
 }
 

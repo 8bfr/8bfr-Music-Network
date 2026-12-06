@@ -238,6 +238,29 @@
         }
 
         renderSongs(allSongs);
+        await ensureSharedSong();
+    }
+
+    var _sharedSongId = new URLSearchParams(location.search).get('id');
+    var _sharedSongDone = false;
+    async function ensureSharedSong(){
+        if(!_sharedSongId || _sharedSongDone) return;
+        _sharedSongDone = true;
+        try{
+            var idx = -1;
+            for(var i=0;i<allSongs.length;i++){ if(allSongs[i].id===_sharedSongId){ idx=i; break; } }
+            if(idx<0){
+                var r = await db.from('songs').select('*').eq('id', _sharedSongId).maybeSingle();
+                if(r && r.data){ allSongs.unshift(r.data); renderSongs(allSongs); idx = 0; }
+            }
+            if(idx>=0){
+                setTimeout(function(){
+                    var el = document.getElementById('songcard-'+_sharedSongId);
+                    if(el){ el.scrollIntoView({block:'center', behavior:'smooth'}); el.style.boxShadow='0 0 0 3px #a855f7, 0 0 24px rgba(168,85,247,.55)'; el.style.borderColor='#a855f7'; }
+                    try{ playSongAtIndex(idx); }catch(e){}
+                }, 350);
+            }
+        }catch(e){}
     }
 
     async function loadMoreSongs() {
@@ -272,7 +295,7 @@
                 var cover = s.cover_art ? '<img src="' + esc(s.cover_art) + '" alt="">' : '🎵';
                 var priceTag = (s.price && s.price > 0) ? '<span class="price-tag">$' + Number(s.price).toFixed(2) + '</span>' : '';
                 var explicitTag = s.explicit ? '<span class="explicit-tag">E</span>' : '';
-                html += '<div class="song-card">' +
+                html += '<div class="song-card" id="songcard-' + s.id + '">' +
                     '<div class="song-cover" onclick="playSongAtIndex(' + i + ')">' + cover + priceTag + '<div class="play-overlay"><button>&#9654;</button></div></div>' +
                     '<div class="song-meta">' +
                     '<div class="title">' + esc(s.title) + explicitTag + '</div>' +
@@ -290,7 +313,7 @@
             songs.forEach(function(s, i) {
                 var cover = s.cover_art ? '<img src="' + esc(s.cover_art) + '" alt="">' : '🎵';
                 var explicitTag = s.explicit ? '<span class="explicit-tag">E</span>' : '';
-                html += '<div class="song-row">' +
+                html += '<div class="song-row" id="songcard-' + s.id + '">' +
                     '<div class="row-num">' + (i + 1) + '</div>' +
                     '<div class="row-art" onclick="playSongAtIndex(' + i + ')">' + cover + '</div>' +
                     '<div class="row-info">' +
@@ -501,5 +524,6 @@
     </script>
 <div style="text-align:center;padding:1rem 0;font-size:.72rem;color:rgba(168,85,247,.3);">Copyright 2025-2026 8BFR Music Network</div>
 <script src="scripts.js" defer></script>
+<script src="share-kit.js" defer></script>
 </body>
 </html>
