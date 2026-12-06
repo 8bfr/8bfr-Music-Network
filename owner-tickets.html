@@ -77,16 +77,16 @@
     <div id="replyArea">
       <label for="replyText">Your reply</label>
       <textarea id="replyText" placeholder="Answer the member..."></textarea>
-      <div class="row-flex">
-        <button class="btn" id="replySend" style="flex:1;">Send Reply</button>
+      <button class="btn" id="replySend" style="width:100%;">Send Reply</button>
+      <div class="row-flex" style="margin-top:.9rem;">
         <button class="btn btn-green" id="markDone">Mark Done (Close)</button>
       </div>
-      <div id="replyStatus" class="status-line"></div>
     </div>
     <div id="closedArea" style="display:none;">
       <p style="color:#94a3b8;">This ticket is closed.</p>
       <button class="btn btn-red" id="reopenBtn">Reopen Ticket</button>
     </div>
+    <div id="actionStatus" class="status-line"></div>
   </div>
 </div>
 
@@ -176,7 +176,7 @@ async function loadMessages(){
 }
 
 document.getElementById('replySend').onclick = async function(){
-  var status = document.getElementById('replyStatus');
+  var status = document.getElementById('actionStatus');
   var body = document.getElementById('replyText').value.trim();
   if(!body){ status.style.color = '#f87171'; status.textContent = 'Write a reply first.'; return; }
   var btn = document.getElementById('replySend');
@@ -195,8 +195,11 @@ document.getElementById('replySend').onclick = async function(){
 };
 
 document.getElementById('markDone').onclick = async function(){
+  var status = document.getElementById('actionStatus');
+  status.style.color = '#a78bca'; status.textContent = 'Closing...';
   var r = await db.from('support_tickets').update({ status: 'closed', updated_at: new Date().toISOString() }).eq('id', openTicket.id);
-  if(r.error){ alert('Error: ' + r.error.message); return; }
+  if(r.error){ status.style.color = '#f87171'; status.textContent = 'Error: ' + r.error.message; return; }
+  status.style.color = '#4ade80'; status.textContent = 'Ticket closed.';
   await notifyMember(openTicket.user_id, 'support_closed', 'Your support ticket was closed', openTicket.subject);
   openTicket.status = 'closed';
   document.getElementById('threadBadge').innerHTML = badge('closed');
@@ -206,8 +209,11 @@ document.getElementById('markDone').onclick = async function(){
 };
 
 document.getElementById('reopenBtn').onclick = async function(){
+  var status = document.getElementById('actionStatus');
+  status.style.color = '#a78bca'; status.textContent = 'Reopening...';
   var r = await db.from('support_tickets').update({ status: 'open', updated_at: new Date().toISOString() }).eq('id', openTicket.id);
-  if(r.error){ alert('Error: ' + r.error.message); return; }
+  if(r.error){ status.style.color = '#f87171'; status.textContent = 'Error: ' + r.error.message; return; }
+  status.style.color = '#4ade80'; status.textContent = 'Ticket reopened.';
   openTicket.status = 'open';
   document.getElementById('threadBadge').innerHTML = badge('open');
   document.getElementById('replyArea').style.display = 'block';
