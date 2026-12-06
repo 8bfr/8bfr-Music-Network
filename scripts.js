@@ -361,6 +361,7 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
       <a href="artist-payouts.html" class="menu-chip">&#x1F4B0; Earnings</a>\
       <a href="artist-discounts.html" class="menu-chip">&#x1F3F7;&#xFE0F; My Discounts</a>\
       <a href="notifications.html" class="menu-chip">&#x1F514; Notifications</a>\
+      <a href="support.html" class="menu-chip">&#x1F3AB; Support Tickets</a>\
       <a href="messages.html" class="menu-chip">&#x2709;&#xFE0F; Messages</a>\
     </div>\
   </div>\
@@ -397,6 +398,7 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
       <a href="songwriting.html" class="menu-chip">&#x1F4DD; Songwriting</a>\
       <a href="approval-queue.html" class="menu-chip">&#x2705; Approval Queue</a> <a href="owner-users.html" class="menu-chip">&#x1F465; Manage Users</a>\
       <a href="owner-verifications.html" class="menu-chip">&#x2705; Verifications</a>\
+      <a href="owner-tickets.html" class="menu-chip">&#x1F3AB; Support Tickets</a>\
       <a href="owner-dm-monitor.html" class="menu-chip">&#x1F441; DM Monitor</a>\
       <a href="owner-monitor.html" class="menu-chip">&#x1F441; Site Monitor</a>\
       <a href="mod-panel.html" class="menu-chip">&#x1F6E1;&#xFE0F; Mod Panel</a>\
