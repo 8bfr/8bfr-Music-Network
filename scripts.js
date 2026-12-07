@@ -295,14 +295,8 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
       <a href="search.html" class="menu-chip menu-chip-network"><span class="menu-label-main">Network</span><span class="menu-label-alt">Search</span></a>\
       <a href="feed.html" class="menu-chip">&#x1F4F0; Community Feed</a>\
       <a href="create-post.html" class="menu-chip">&#x1F4F7; Create Post</a>\
-      <a href="radio.html" class="menu-chip">&#x1F4FB; Radio</a>\
-      <a href="https://8bfr.github.io/8bfr-radio/" target="_blank" rel="noopener" class="menu-chip">&#x1F4FB; Song Radio 24/7</a>\
-      <a href="https://8bfr.github.io/8bfr-radio/beats.html" target="_blank" rel="noopener" class="menu-chip">&#x1F941; Beat Radio 24/7</a>\
       <a href="live.html" class="menu-chip">&#x1F4E1; Live</a>\
       <a href="stats.html" class="menu-chip">&#x1F4CA; Stats</a>\
-      <a href="featured.html" class="menu-chip">&#x2B50; Featured Artist</a>\
-      <a href="featured-songs.html" class="menu-chip">&#x1F3B5; Featured Songs</a>\
-      <a href="fan-zone.html" class="menu-chip">&#x1F3A4; Fan Zone</a>\
       <a href="stories.html" class="menu-chip">&#x1F4D6; Stories</a>\
       <a href="announcements.html" class="menu-chip">&#x1F4E3; Announcements</a>\
       <a href="blog.html" class="menu-chip">&#x270D;&#xFE0F; Blog</a>\
@@ -322,6 +316,13 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
       <a href="playlists.html" class="menu-chip">&#x25B6;&#xFE0F; Playlists</a>\
       <a href="genres.html" class="menu-chip">&#x1F3BC; Genres</a>\
       <a href="charts.html" class="menu-chip">&#x1F4C8; Charts</a>\
+      <a href="radio.html" class="menu-chip">&#x1F4FB; Radio</a>\
+      <a href="https://8bfr.github.io/8bfr-radio/" target="_blank" rel="noopener" class="menu-chip">&#x1F4FB; Song Radio 24/7</a>\
+      <a href="https://8bfr.github.io/8bfr-radio/beats.html" target="_blank" rel="noopener" class="menu-chip">&#x1F941; Beat Radio 24/7</a>\
+      <a href="https://8bfr.github.io/8bfr-radio/podcast.html" target="_blank" rel="noopener" class="menu-chip">&#x1F399; Podcast</a>\
+      <a href="featured.html" class="menu-chip">&#x2B50; Featured Artist</a>\
+      <a href="featured-songs.html" class="menu-chip">&#x1F3B5; Featured Songs</a>\
+      <a href="fan-zone.html" class="menu-chip">&#x1F3A4; Fan Zone</a>\
       <a href="dedications.html" class="menu-chip">&#x1F48C; Dedications</a>\
       <a href="dedication.html" class="menu-chip">&#x1F49C; Mom Thank You</a>\
     </div>\
