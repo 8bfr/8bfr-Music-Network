@@ -58,7 +58,8 @@
       '._8nf-header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-bottom:1px solid rgba(124,58,237,.2);font-size:.82rem;font-weight:600;}',
       '._8nf-item{display:flex;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(124,58,237,.08);cursor:pointer;transition:background .15s;text-decoration:none;color:#eae6ff;}',
       '._8nf-item:hover{background:rgba(124,58,237,.08);}',
-      '._8nf-item.unread{background:rgba(124,58,237,.05);border-left:3px solid #7c3aed;}',
+      '._8nf-item.unread{background:rgba(124,58,237,.12);border-left:3px solid #7c3aed;}',
+      '._8nf-item.read{opacity:.45;filter:grayscale(.45);}',
       '._8nf-icon{font-size:1.2rem;flex-shrink:0;margin-top:2px;}',
       '._8nf-body{flex:1;min-width:0;}',
       '._8nf-title{font-weight:600;font-size:.82rem;margin-bottom:1px;}',
@@ -153,10 +154,10 @@
         var body = meta.body || '';
         var link = meta.link || 'notifications.html';
         var icon = icons[n.notif_type] || '🔔';
-        var unread = !n.is_read ? ' unread' : '';
+        var unread = !n.is_read ? ' unread' : ' read';
         var time = timeAgo(n.created_at);
 
-        return '<a class="_8nf-item' + unread + '" href="' + link + '" onclick="window._8bfrMarkRead(\'' + n.id + '\')">' +
+        return '<a class="_8nf-item' + unread + '" href="' + link + '" onclick="window._8bfrMarkRead(\'' + n.id + '\',this)">' +
           '<div class="_8nf-icon">' + icon + '</div>' +
           '<div class="_8nf-body"><div class="_8nf-title">' + esc(title) + '</div><div class="_8nf-text">' + esc(body) + '</div><div class="_8nf-time">' + time + '</div></div></a>';
       }).join('');
@@ -166,8 +167,9 @@
   }
 
   // ═══ MARK AS READ ═══
-  window._8bfrMarkRead = function(id) {
+  window._8bfrMarkRead = function(id, el) {
     if (!_ndb || !id) return;
+    if (el) { el.classList.remove('unread'); el.classList.add('read'); }
     _ndb.from('notifications').update({ is_read: true }).eq('id', id).then(function() {
       _unreadCount = Math.max(0, _unreadCount - 1);
       updateBadge();
