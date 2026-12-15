@@ -750,8 +750,10 @@ async function banUser(uid,name){
     var perm=h===0;
     var expires=perm?null:new Date(Date.now()+h*3600000).toISOString();
     try{
-        await db.from('user_bans').upsert({user_id:uid,banned_by:OWNER_ID,reason:reason,permanent:perm,expires_at:expires},{onConflict:'user_id'});
-        await db.from('profiles').update({banned:true,ban_reason:reason}).eq('user_id',uid);
+        var r=await db.from('user_bans').upsert({user_id:uid,banned_by:OWNER_ID,reason:reason,permanent:perm,expires_at:expires},{onConflict:'user_id'});
+        if(r.error){alert('Did not save: '+r.error.message);return;}
+        var r2=await db.from('profiles').update({banned:true,ban_reason:reason}).eq('user_id',uid);
+        if(r2.error){alert('Did not save: '+r2.error.message);return;}
         await db.from('admin_actions').insert({performed_by:OWNER_ID,performed_by_role:'owner',action_type:'ban_user',target_type:'user',target_id:uid,target_user_id:uid,reason:reason});
         alert('User banned'+(perm?' permanently.':' for '+h+' hours.'));
     }catch(e){alert('Error: '+e.message);}

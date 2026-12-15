@@ -1093,34 +1093,39 @@ window.ownerMod={
   hidePost:async function(postId){
     if(!confirm('Hide this post?'))return;
     var db=getDb();if(!db)return;
-    await db.from('posts').update({hidden:true}).eq('id',postId);
+    var r=await db.from('posts').update({hidden:true}).eq('id',postId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'hide_post',target_type:'post',target_id:postId,reason:'Owner quick action'});}catch(e){}
     alert('Post hidden.');
   },
   deletePost:async function(postId){
     if(!confirm('PERMANENTLY delete this post?'))return;
     var db=getDb();if(!db)return;
-    await db.from('posts').delete().eq('id',postId);
+    var r=await db.from('posts').delete().eq('id',postId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'delete_post',target_type:'post',target_id:postId,reason:'Owner quick action'});}catch(e){}
     alert('Post deleted.');location.reload();
   },
   deleteSong:async function(songId){
     if(!confirm('Delete this song?'))return;
     var db=getDb();if(!db)return;
-    await db.from('songs').delete().eq('id',songId);
+    var r=await db.from('songs').delete().eq('id',songId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'delete_song',target_type:'song',target_id:songId,reason:'Owner quick action'});}catch(e){}
     alert('Song deleted.');location.reload();
   },
   hideSong:async function(songId){
     if(!confirm('Hide this song?'))return;
     var db=getDb();if(!db)return;
-    await db.from('songs').update({hidden:true}).eq('id',songId);
+    var r=await db.from('songs').update({hidden:true}).eq('id',songId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Song hidden.');
   },
   deleteComment:async function(commentId){
     if(!confirm('Delete this comment?'))return;
     var db=getDb();if(!db)return;
-    await db.from('comments').delete().eq('id',commentId);
+    var r=await db.from('comments').delete().eq('id',commentId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Comment deleted.');location.reload();
   },
   muteUser:async function(userId,name){
@@ -1128,7 +1133,8 @@ window.ownerMod={
     if(!hours)return;
     var h=parseInt(hours)||24;
     var db=getDb();if(!db)return;
-    await db.from('chat_mutes').upsert({user_id:userId,muted_by:OWN,reason:'Owner mute',expires_at:new Date(Date.now()+h*3600000).toISOString()},{onConflict:'user_id'});
+    var r=await db.from('chat_mutes').upsert({user_id:userId,muted_by:OWN,reason:'Owner mute',expires_at:new Date(Date.now()+h*3600000).toISOString()},{onConflict:'user_id'});
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'mute_user',target_type:'user',target_id:userId,target_user_id:userId,reason:'Muted '+h+'h'});}catch(e){}
     alert((name||'User')+' muted for '+h+' hours.');
   },
@@ -1139,60 +1145,70 @@ window.ownerMod={
     if(!reason)return;
     var h=parseInt(hours)||0;
     var db=getDb();if(!db)return;
-    await db.from('user_bans').upsert({user_id:userId,banned_by:OWN,reason:reason,permanent:h===0,expires_at:h>0?new Date(Date.now()+h*3600000).toISOString():null},{onConflict:'user_id'});
-    await db.from('profiles').update({banned:true,ban_reason:reason}).eq('user_id',userId);
+    var r=await db.from('user_bans').upsert({user_id:userId,banned_by:OWN,reason:reason,permanent:h===0,expires_at:h>0?new Date(Date.now()+h*3600000).toISOString():null},{onConflict:'user_id'});
+    if(r.error){alert('Did not save: '+r.error.message);return;}
+    var r2=await db.from('profiles').update({banned:true,ban_reason:reason}).eq('user_id',userId);
+    if(r2.error){alert('Did not save: '+r2.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'ban_user',target_type:'user',target_id:userId,target_user_id:userId,reason:reason});}catch(e){}
     alert((name||'User')+' banned'+(h>0?' for '+h+'h.':' permanently.'));
   },
   kickFromChat:async function(userId,room,name){
     if(!confirm('Kick "'+(name||'user')+'" from chat?'))return;
     var db=getDb();if(!db)return;
-    await db.from('chat_members').delete().eq('user_id',userId).eq('room',room);
+    var r=await db.from('chat_members').delete().eq('user_id',userId).eq('room',room);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'kick_chat',target_type:'user',target_id:userId,reason:'Kicked from '+room});}catch(e){}
     alert((name||'User')+' kicked from chat.');location.reload();
   },
   hideChat:async function(msgId){
     if(!confirm('Hide this message?'))return;
     var db=getDb();if(!db)return;
-    await db.from('chat_messages').update({hidden:true}).eq('id',msgId);
+    var r=await db.from('chat_messages').update({hidden:true}).eq('id',msgId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Message hidden.');
   },
   deleteChat:async function(msgId){
     if(!confirm('Delete this message?'))return;
     var db=getDb();if(!db)return;
-    await db.from('chat_messages').delete().eq('id',msgId);
+    var r=await db.from('chat_messages').delete().eq('id',msgId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Message deleted.');location.reload();
   },
   deletePage:async function(pageId){
     if(!confirm('DELETE this page? This cannot be undone.'))return;
     var db=getDb();if(!db)return;
-    await db.from('pages').delete().eq('id',pageId);
+    var r=await db.from('pages').delete().eq('id',pageId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'delete_page',target_type:'page',target_id:pageId,reason:'Owner action'});}catch(e){}
     alert('Page deleted.');location.href='feed.html';
   },
   deleteGroup:async function(groupId){
     if(!confirm('DELETE this group? This cannot be undone.'))return;
     var db=getDb();if(!db)return;
-    await db.from('groups').delete().eq('id',groupId);
+    var r=await db.from('groups').delete().eq('id',groupId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'delete_group',target_type:'group',target_id:groupId,reason:'Owner action'});}catch(e){}
     alert('Group deleted.');location.href='feed.html';
   },
   deleteDedication:async function(dedId){
     if(!confirm('Delete this dedication?'))return;
     var db=getDb();if(!db)return;
-    await db.from('dedications').delete().eq('id',dedId);
+    var r=await db.from('dedications').delete().eq('id',dedId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Dedication deleted.');location.reload();
   },
   removeFromPlaylist:async function(songId,playlistId){
     if(!confirm('Remove this song from playlist?'))return;
     var db=getDb();if(!db)return;
-    await db.from('playlist_songs').delete().eq('song_id',songId).eq('playlist_id',playlistId);
+    var r=await db.from('playlist_songs').delete().eq('song_id',songId).eq('playlist_id',playlistId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Removed from playlist.');location.reload();
   },
   deletePlaylist:async function(playlistId){
     if(!confirm('DELETE this playlist?'))return;
     var db=getDb();if(!db)return;
-    await db.from('playlists').delete().eq('id',playlistId);
+    var r=await db.from('playlists').delete().eq('id',playlistId);
+    if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Playlist deleted.');location.href='playlists.html';
   },
   // Show mod menu on any element
