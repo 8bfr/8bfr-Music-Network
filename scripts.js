@@ -1155,7 +1155,7 @@ window.ownerMod={
   kickFromChat:async function(userId,room,name){
     if(!confirm('Kick "'+(name||'user')+'" from chat?'))return;
     var db=getDb();if(!db)return;
-    var r=await db.from('chat_members').delete().eq('user_id',userId).eq('room',room);
+    var r=await db.from('chat_kicks').insert({user_id:userId,kicked_by:OWN,reason:'Kicked by owner'+(room?' from '+room:'')});
     if(r.error){alert('Did not save: '+r.error.message);return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'kick_chat',target_type:'user',target_id:userId,reason:'Kicked from '+room});}catch(e){}
     alert((name||'User')+' kicked from chat.');location.reload();
@@ -1200,7 +1200,7 @@ window.ownerMod={
   removeFromPlaylist:async function(songId,playlistId){
     if(!confirm('Remove this song from playlist?'))return;
     var db=getDb();if(!db)return;
-    var r=await db.from('playlist_songs').delete().eq('song_id',songId).eq('playlist_id',playlistId);
+    var r=await db.from('playlist_tracks').delete().eq('song_id',songId).eq('playlist_id',playlistId);
     if(r.error){alert('Did not save: '+r.error.message);return;}
     alert('Removed from playlist.');location.reload();
   },
