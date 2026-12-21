@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Owner Price Fix - 8BFR</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  body { font-family: Arial, sans-serif; background: #0d0217; color: #ede9fe; margin: 0; padding: 2rem 1rem; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 1rem 0; }
+  #status { font-size: 1rem; margin-bottom: 1rem; white-space: pre-wrap; }
+  .song { background: #1a0533; border: 1px solid rgba(124,58,237,0.4); border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+  .song .t { font-weight: bold; }
+  .song .p { color: #c4b5fd; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 8px; padding: 0.7rem 1.2rem; font-size: 1rem; cursor: pointer; }
+  button:disabled { background: #444; cursor: default; }
+  #result { margin-top: 1rem; font-size: 1rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Owner Price Fix</h1>
+  <div id="status">Checking sign-in...</div>
+  <div id="songs"></div>
+  <div id="controls"></div>
+  <div id="result"></div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://hbyoilmzlmqnapwodfxh.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y';
+  const s = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const TARGET_IDS = [
+    '2b583bb0-799a-4eab-aa2f-997c23dc9441',
+    'ae9cfab0-3060-4889-a359-e39ecf9b6060'
+  ];
+  const NEW_PRICE = 0.99;
+
+  const statusEl = document.getElementById('status');
+  const songsEl = document.getElementById('songs');
+  const controlsEl = document.getElementById('controls');
+  const resultEl = document.getElementById('result');
+
+  function fmtPrice(p) {
+    if (p === null || p === undefined) return 'not set';
+    return '$' + Number(p).toFixed(2);
+  }
+
+  function esc(t) {
+    const d = document.createElement('div');
+    d.textContent = (t === null || t === undefined) ? '' : String(t);
+    return d.innerHTML;
+  }
+
+  async function loadSongs() {
+    const { data, error } = await s.from('songs').select('id, title, price').in('id', TARGET_IDS);
+    if (error) { return { rows: null, error: error }; }
+    const ordered = TARGET_IDS.map(function (id) {
+      return (data || []).find(function (r) { return r.id === id; }) || null;
+    });
+    return { rows: ordered, error: null };
+  }
+
+  function renderSongs(rows) {
+    songsEl.innerHTML = rows.map(function (r) {
+      if (!r) return '<div class="song"><span class="t">Song not found</span></div>';
+      return '<div class="song"><span class="t">' + esc(r.title) + '</span><br>' +
+        '<span class="p">ID: ' + esc(r.id) + '</span><br>' +
+        '<span class="p">Current price: ' + esc(fmtPrice(r.price)) + '</span></div>';
+    }).join('');
+  }
+
+  async function init() {
+    try {
+      const { data: { session } } = await s.auth.getSession();
+      if (!session) { statusEl.textContent = 'Owner sign-in required'; return; }
+      const { data: profile } = await s.from('profiles').select('role').eq('user_id', session.user.id).single();
+      if (!profile || (profile.role !== 'owner' && profile.role !== 'co-owner')) {
+        statusEl.textContent = 'Owner sign-in required';
+        return;
+      }
+      statusEl.textContent = 'Signed in as owner. Current prices:';
+      const loaded = await loadSongs();
+      if (loaded.error) {
+        statusEl.textContent = 'Error reading songs: ' + loaded.error.message;
+        return;
+      }
+      renderSongs(loaded.rows);
+      const btn = document.createElement('button');
+      btn.id = 'fixBtn';
+      btn.textContent = 'Set both prices to $0.99';
+      btn.addEventListener('click', runFix);
+      controlsEl.appendChild(btn);
+    } catch (e) {
+      statusEl.textContent = 'Error: ' + (e && e.message ? e.message : e);
+    }
+  }
+
+  async function runFix() {
+    const btn = document.getElementById('fixBtn');
+    btn.disabled = true;
+    btn.textContent = 'Updating...';
+    resultEl.textContent = '';
+    const lines = [];
+    for (const id of TARGET_IDS) {
+      const { error } = await s.from('songs').update({ price: NEW_PRICE }).eq('id', id);
+      if (error) lines.push('Update error for ' + id + ': ' + error.message);
+    }
+    const loaded = await loadSongs();
+    if (loaded.error) {
+      lines.push('Error re-reading songs: ' + loaded.error.message);
+    } else {
+      loaded.rows.forEach(function (r) {
+        if (!r) { lines.push('Song not found after update.'); return; }
+        lines.push(r.title + ' - new price: ' + fmtPrice(r.price));
+      });
+    }
+    resultEl.textContent = lines.join('\n');
+    btn.textContent = 'Done';
+  }
+
+  init();
+</script>
+</body>
+</html>
