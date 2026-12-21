@@ -900,7 +900,7 @@
         h+='</div>';
         h+='<div class="hint">Upload your license terms for each tier. These are YOUR agreements — 8BFR is not a party to any transaction.</div></div>';
         h+='</div>';
-        h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;"><div class="form-group"><label>Price</label><input class="form-input" type="number" id="uPr" placeholder="0.99" min="0" step="0.01"></div><div class="form-group"><label>Explicit</label><select class="form-input" id="uEx"><option value="false">No</option><option value="true">Yes</option></select></div></div>';
+        h+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;"><div class="form-group"><label>Price</label><input class="form-input" type="number" id="uPr" placeholder="Enter price (blank = free)" min="0" step="0.01"></div><div class="form-group"><label>Explicit</label><select class="form-input" id="uEx"><option value="false">No</option><option value="true">Yes</option></select></div></div>';
         h+='<div style="display:flex;gap:0.75rem;"><button class="btn btn-green" onclick="uploadSong()" id="uBtn">⬆️ Upload</button><button class="btn btn-ghost" onclick="toggleUF()">Cancel</button></div>';
         h+='<div id="uN" style="margin-top:0.75rem;font-size:0.85rem;"></div></div>';
       }
@@ -1393,6 +1393,9 @@
     if(!title){n.textContent='Title needed';return;}
     if(!af){n.textContent='Audio needed';return;}
     if(_uploadMode==='album'&&!albumName){n.textContent='Album name needed';return;}
+    if(!price){
+      if(!confirm('No price was entered. This will be listed as FREE ($0) with no Buy button. Click OK to list it free, or Cancel to go back and set a price.')){return;}
+    }
 
     document.getElementById('uBtn').disabled=true;
     n.innerHTML='<span style="color:#a855f7;">Uploading…</span>';
@@ -1439,6 +1442,15 @@
         producer:producer||null, featured_artist:featured||null, lyrics:lyrics||null
       }).select('id').single();
       if(ir.error)throw new Error(ir.error.message);
+
+      // Verify the price actually saved; repair it if the stored value differs
+      try{
+        var wantPrice=price?parseFloat(price):0;
+        var chk=await db.from('songs').select('price').eq('id',ir.data.id).single();
+        if(chk.data&&Math.abs((parseFloat(chk.data.price)||0)-wantPrice)>0.001){
+          await db.from('songs').update({price:wantPrice}).eq('id',ir.data.id);
+        }
+      }catch(e){}
 
       // Notify followers about the new upload
       try{
@@ -1885,7 +1897,7 @@ document.getElementById('tipModal').addEventListener('click',function(e){if(e.ta
       '<div class="form-group"><label>Audio *</label><div class="upload-zone" onclick="document.getElementById(\'uAF\').click()"><input type="file" id="uAF" accept=".mp3,audio/mpeg"><div id="uAT">🎵 Select audio</div></div></div>' +
       '<div class="form-group"><label>Cover</label><div class="upload-zone" onclick="document.getElementById(\'uCF\').click()"><input type="file" id="uCF" accept="image/*"><div id="uCT">🖼️ Select cover</div></div></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">' +
-      '<div class="form-group"><label>Price</label><input class="form-input" type="number" id="uPr" placeholder="0.99" min="0" step="0.01"></div>' +
+      '<div class="form-group"><label>Price</label><input class="form-input" type="number" id="uPr" placeholder="Enter price (blank = free)" min="0" step="0.01"></div>' +
       '<div class="form-group"><label>Explicit</label><select class="form-input" id="uEx"><option value="false">No</option><option value="true">Yes</option></select></div></div>' +
       '<div style="display:flex;gap:0.75rem;">' +
       '<button class="btn btn-green" onclick="uploadSong()" id="uBtn">⬆️ Upload</button>' +
