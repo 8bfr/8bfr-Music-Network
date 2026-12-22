@@ -69,6 +69,63 @@ var KEY='sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y';
 var db=window.supabase.createClient(SUPA,KEY);
 var currentUser=null,activeTab='all',allNotifs=[],profileCache={};
 
+/* Read-queue: a click that navigates away can kill the mark-read request before
+   it lands, so clicked ids are also stored locally and flushed on the next load. */
+function readQueue(){try{return JSON.parse(localStorage.getItem('8bfr_readq')||'[]');}catch(e){return[];}}
+function queueReadId(id){try{var q=readQueue();if(q.indexOf(id)===-1){q.push(id);localStorage.setItem('8bfr_readq',JSON.stringify(q));}}catch(e){}}
+async function flushReadQueue(){
+  var q=readQueue();if(!q.length||!currentUser)return;
+  try{var r=await db.from('notifications').update({is_read:true}).eq('recipient_id',currentUser.id).in('id',q);if(!r.error)localStorage.setItem('8bfr_readq','[]');}catch(e){}
+}
+function notifMeta(n){var m=n.metadata||{};if(typeof m==='string'){try{m=JSON.parse(m);}catch(e){m={};}}return m;}
+/* Collapse repeats of the same event (same type + person + thing + day) into one.
+   Keeps the copy with a real name, then the newest; the kept copy counts as read
+   only when every copy was read. */
+function dedupeNotifs(list){
+  var groups={},order=[];
+  list.forEach(function(n){
+    var m=notifMeta(n);
+    var actor=m.from_id||n.sender_id||n.actor_id||'';
+    var obj=m.post_id||m.link||'';
+    var day=(n.created_at||'').substring(0,10);
+    var k=n.notif_type+'|'+actor+'|'+obj+'|'+day;
+    if(!groups[k]){groups[k]=[];order.push(k);}
+    groups[k].push(n);
+  });
+  var out=[];
+  order.forEach(function(k){
+    var g=groups[k];
+    g.sort(function(a,b){
+      var am=notifMeta(a),bm=notifMeta(b);
+      var an=(am.from_name&&am.from_name!=='Someone')?1:0;
+      var bn=(bm.from_name&&bm.from_name!=='Someone')?1:0;
+      if(bn!==an)return bn-an;
+      return new Date(b.created_at)-new Date(a.created_at);
+    });
+    var keep=g[0];
+    keep.is_read=g.every(function(n){return !!n.is_read;});
+    out.push(keep);
+  });
+  out.sort(function(a,b){return new Date(b.created_at)-new Date(a.created_at);});
+  return out;
+}
+/* A verification notification whose member is already verified is done:
+   gray it out, count it read, and queue the read so the database catches up. */
+async function resolveVerificationNotifs(){
+  var ids=[];
+  allNotifs.forEach(function(n){if(n.notif_type==='artist_verification'){var m=notifMeta(n);if(m.from_id&&ids.indexOf(m.from_id)===-1)ids.push(m.from_id);}});
+  if(!ids.length)return;
+  try{
+    var pr=await db.from('profiles').select('user_id,verified_artist').in('user_id',ids);
+    var verified={};(pr.data||[]).forEach(function(p){if(p.verified_artist)verified[p.user_id]=true;});
+    allNotifs.forEach(function(n){
+      if(n.notif_type!=='artist_verification')return;
+      var m=notifMeta(n);
+      if(m.from_id&&verified[m.from_id]){n._resolved=true;if(!n.is_read){n.is_read=true;queueReadId(n.id);}}
+    });
+  }catch(e){}
+}
+
 document.getElementById('notifList').innerHTML='<div class="spinner"></div><div style="text-align:center;font-size:.72rem;color:rgba(255,255,255,.3);margin-top:.3rem;" id="loadStatus">Connecting...</div>';
 
 async function init(){
@@ -100,6 +157,17 @@ async function loadNotifications(){
     var r=await Promise.race([queryP,timeoutP]);
     if(r.error){el.innerHTML='<div class="empty"><p style="color:#f87171;">'+r.error.message+'</p><button onclick="loadNotifications()" style="margin-top:.5rem;padding:.35rem .7rem;background:#7c3aed;color:#fff;border:none;border-radius:6px;">Retry</button></div>';return;}
     allNotifs=r.data||[];
+
+    // Apply reads queued by clicks that navigated away before saving
+    var rq=readQueue();
+    if(rq.length){allNotifs.forEach(function(n){if(rq.indexOf(n.id)>-1)n.is_read=true;});flushReadQueue();}
+    // Any notification stamped resolved (handled) shows as done
+    allNotifs.forEach(function(n){var m=notifMeta(n);if(m.resolved){n._resolved=true;n._resolvedBy=m.resolved_by_name||'';if(!n.is_read){n.is_read=true;queueReadId(n.id);}}});
+    if(readQueue().length)flushReadQueue();
+    // Collapse duplicate notifications of the same event
+    allNotifs=dedupeNotifs(allNotifs);
+    // Gray out verification requests that are already approved
+    await resolveVerificationNotifs();
 
     // Batch-fetch all user profiles referenced in notifications
     var userIds=[];
@@ -247,6 +315,7 @@ function renderList(){
       html+='<div class="notif-title">'+esc(title)+'</div>';
       if(preview)html+='<div class="notif-msg">'+esc(preview.substring(0,120))+'</div>';
       if(actions)html+=actions;
+      if(n._resolved)html+='<div style="font-size:.75rem;color:#34d399;font-weight:700;margin-top:.3rem;">\u2713 '+(n._resolvedBy?esc(n._resolvedBy)+' Approved':'Approved - already handled')+'</div>';
       html+='<div class="notif-time">'+timeAgo(n.created_at)+'</div>';
       html+='</div>';
       html+='<button onclick="event.stopPropagation();event.preventDefault();deleteNotif(\''+n.id+'\')" style="background:none;border:none;color:rgba(234,230,255,.2);font-size:.8rem;cursor:pointer;padding:0 .2rem;align-self:flex-start;">X</button>';
@@ -257,7 +326,8 @@ function renderList(){
 }
 
 window.markRead=function(id,el){
-  try{db.from('notifications').update({is_read:true}).eq('id',id).eq('recipient_id',currentUser.id).then(function(){});}catch(e){}
+  queueReadId(id);
+  try{db.from('notifications').update({is_read:true}).eq('id',id).eq('recipient_id',currentUser.id).then(function(){try{var q=readQueue().filter(function(x){return x!==id;});localStorage.setItem('8bfr_readq',JSON.stringify(q));}catch(e){}});}catch(e){}
   allNotifs.forEach(function(n){if(n.id===id)n.is_read=true;});
   if(el){el.classList.remove('unread');el.classList.add('read');}
   var unread=allNotifs.filter(function(n){return !n.is_read;}).length;
@@ -266,6 +336,7 @@ window.markRead=function(id,el){
 };
 window.markAllRead=async function(){
   try{await db.from('notifications').update({is_read:true}).eq('recipient_id',currentUser.id).eq('is_read',false);
+  try{localStorage.setItem('8bfr_readq','[]');}catch(e){}
   allNotifs.forEach(function(n){n.is_read=true;});
   var badge=document.getElementById('allBadge');if(badge)badge.style.display='none';
   renderList();}catch(e){alert('Error: '+e.message);}
@@ -286,7 +357,9 @@ window.acceptFriend=async function(fromId,notifId,btn){
   await db.from('notifications').update({is_read:true}).eq('id',notifId);
   var myProf=(await db.from('profiles').select('display_name,username').eq('user_id',currentUser.id).single()).data;
   var myName=myProf?myProf.display_name||myProf.username:'Someone';
-  await db.from('notifications').insert({recipient_id:fromId,notif_type:'friend_accepted',metadata:{from_id:currentUser.id,from_name:myName,message:myName+' accepted your friend request!',link:'profile.html?id='+currentUser.id},created_at:new Date().toISOString()});
+  var alreadyNotified=false;
+  try{var exN=await db.from('notifications').select('id').eq('recipient_id',fromId).eq('notif_type','friend_accepted').filter('metadata->>from_id','eq',currentUser.id).gte('created_at',new Date(Date.now()-7*864e5).toISOString()).limit(1);alreadyNotified=!!(exN.data&&exN.data.length);}catch(e){}
+  if(!alreadyNotified)await db.from('notifications').insert({recipient_id:fromId,notif_type:'friend_accepted',metadata:{from_id:currentUser.id,from_name:myName,message:myName+' accepted your friend request!',link:'profile.html?id='+currentUser.id},created_at:new Date().toISOString()});
   btn.textContent='Accepted!';btn.style.background='#22c55e';
   setTimeout(function(){loadNotifications();},1000);
   }catch(e){btn.textContent='Error';}

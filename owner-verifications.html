@@ -161,6 +161,31 @@
             }
         }
 
+        /* Mark the owner's "needs verification" notification for this member as
+           handled, so it grays out instead of looking like open work. */
+        window.stampNotifResolved = async function(memberId) {
+            try {
+                var actorName = '';
+                try { if (localStorage.getItem('8bfr_actor') === 'Vanessa') actorName = 'Vanessa'; } catch (e) {}
+                if (!actorName) {
+                    var sess = (await s.auth.getSession()).data.session;
+                    if (sess) {
+                        var mp = await s.from('profiles').select('display_name,username').eq('user_id', sess.user.id).single();
+                        actorName = mp.data ? (mp.data.display_name || mp.data.username || 'Owner') : 'Owner';
+                    }
+                }
+                var rows = await s.from('notifications').select('id,metadata').eq('recipient_id', 'cb556180-f032-4b21-9470-1d786f2664ab').eq('notif_type', 'artist_verification').filter('metadata->>from_id', 'eq', memberId);
+                if (rows.data) {
+                    for (var i = 0; i < rows.data.length; i++) {
+                        var m = rows.data[i].metadata || {};
+                        if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { m = {}; } }
+                        m.resolved = true; m.resolved_by_name = actorName; m.resolved_at = new Date().toISOString();
+                        await s.from('notifications').update({ is_read: true, metadata: m }).eq('id', rows.data[i].id);
+                    }
+                }
+            } catch (e) {}
+        };
+
         window.approve = async function(id, userId) {
             try {
                 var session = (await s.auth.getSession()).data.session;
@@ -180,6 +205,7 @@
                 await s.from('profiles').update(updates).eq('user_id', userId);
                 try { await s.from('notifications').insert({ recipient_id: userId, notif_type: 'verification', metadata: { title: 'You are verified!', message: 'Your artist verification was approved. You can now upload your music on 8BFR!', link: 'profile.html' }, is_read: false }); } catch (e) {}
                 try { await s.rpc('add_algorithm_points', { p_user_id: userId, p_action: 'get_verified', p_points: 100 }); } catch (e) {}
+                await window.stampNotifResolved(userId);
                 alert('✅ Approved! Artist badge + upload access now active.');
                 loadList();
             } catch (e) { alert('Error: ' + e.message); }
@@ -235,6 +261,7 @@
                 await s.from('profiles').update({ verified_artist: true, badges: badges }).eq('user_id', userId);
                 try { await s.from('notifications').insert({ recipient_id: userId, notif_type: 'verification', metadata: { title: 'You are verified!', message: 'Your artist verification was approved. You can now upload your music on 8BFR!', link: 'profile.html' }, is_read: false }); } catch (e) {}
                 try { await s.rpc('add_algorithm_points', { p_user_id: userId, p_action: 'get_verified', p_points: 100 }); } catch (e) {}
+                await window.stampNotifResolved(userId);
                 alert('✅ Verified!');
                 doManualSearch();
             } catch (e) { alert('Error: ' + e.message); }

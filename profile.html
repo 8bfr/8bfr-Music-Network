@@ -1312,9 +1312,11 @@
           var ur=await db.from('friends').update({status:'accepted'}).eq('id',row.id);
           if(ur.error){alert('Error accepting: '+ur.error.message);return;}
           btn.textContent='Friends';btn.style.background='';btn.style.color='';btn.style.borderColor='';
-          /* Notify them that we accepted */
+          /* Notify them that we accepted (once - skip if a matching notice already went out this week) */
           var myName=(await db.from('profiles').select('display_name,username').eq('user_id',currentUser.id).single()).data;
-          await db.from('notifications').insert({recipient_id:profileData.user_id,notif_type:'friend_accepted',metadata:{from_id:currentUser.id,from_name:(myName?myName.display_name||myName.username:'Someone'),message:(myName?myName.display_name||myName.username:'Someone')+' accepted your friend request!'},created_at:new Date().toISOString()});
+          var alreadyNotified=false;
+          try{var exN=await db.from('notifications').select('id').eq('recipient_id',profileData.user_id).eq('notif_type','friend_accepted').filter('metadata->>from_id','eq',currentUser.id).gte('created_at',new Date(Date.now()-7*864e5).toISOString()).limit(1);alreadyNotified=!!(exN.data&&exN.data.length);}catch(e){}
+          if(!alreadyNotified)await db.from('notifications').insert({recipient_id:profileData.user_id,notif_type:'friend_accepted',metadata:{from_id:currentUser.id,from_name:(myName?myName.display_name||myName.username:'Someone'),message:(myName?myName.display_name||myName.username:'Someone')+' accepted your friend request!'},created_at:new Date().toISOString()});
           return;
         }
         /* If I sent the request, cancel it */

@@ -657,6 +657,14 @@
   window.approveFeedPost=async function(postId){
     try{
       await db.from('posts').update({approved:true,hidden:false}).eq('id',postId);
+      /* Gray out any owner notification about this post - it is handled now */
+      try{
+        var actorName='';
+        try{if(localStorage.getItem('8bfr_actor')==='Vanessa')actorName='Vanessa';}catch(e){}
+        if(!actorName&&currentUser){var mp=await db.from('profiles').select('display_name,username').eq('user_id',currentUser.id).single();actorName=mp.data?(mp.data.display_name||mp.data.username||'Owner'):'Owner';}
+        var rows=await db.from('notifications').select('id,metadata').eq('recipient_id',OWNER_ID).filter('metadata->>post_id','eq',postId);
+        if(rows.data){for(var i=0;i<rows.data.length;i++){var m=rows.data[i].metadata||{};if(typeof m==='string'){try{m=JSON.parse(m);}catch(e){m={};}}m.resolved=true;m.resolved_by_name=actorName;m.resolved_at=new Date().toISOString();await db.from('notifications').update({is_read:true,metadata:m}).eq('id',rows.data[i].id);}}
+      }catch(e){}
       var card=document.querySelector('[data-post-id="'+postId+'"]');
       if(card){var b=card.querySelector('button[onclick*="approveFeedPost"]');if(b)b.closest('div').innerHTML='\u2705 Approved - now public';}
     }catch(e){alert('Error: '+e.message);}

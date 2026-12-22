@@ -777,9 +777,31 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
             }
           }
 
-          _db.from('notifications').select('*', { count: 'exact', head: true }).eq('recipient_id', _uid).eq('is_read', false).then(function(res) {
-            setBellBadge(res.count || 0);
-          });
+          function recountBell() {
+            // Flush reads queued by clicks that navigated away before saving
+            var q = [];
+            try { q = JSON.parse(localStorage.getItem('8bfr_readq') || '[]'); } catch(e) {}
+            var proceed = function() {
+              _db.from('notifications').select('id,notif_type,metadata,created_at').eq('recipient_id', _uid).eq('is_read', false).limit(200).then(function(res) {
+                var rows = res.data || [];
+                var seen = {}, count = 0;
+                rows.forEach(function(n) {
+                  var m = n.metadata || {};
+                  if (typeof m === 'string') { try { m = JSON.parse(m); } catch(e) { m = {}; } }
+                  var k = n.notif_type + '|' + (m.from_id || '') + '|' + (m.post_id || m.link || '') + '|' + (n.created_at || '').substring(0, 10);
+                  if (!seen[k]) { seen[k] = 1; count++; }
+                });
+                setBellBadge(count);
+              });
+            };
+            if (q.length) {
+              _db.from('notifications').update({ is_read: true }).eq('recipient_id', _uid).in('id', q).then(function() {
+                try { localStorage.setItem('8bfr_readq', '[]'); } catch(e) {}
+                proceed();
+              });
+            } else proceed();
+          }
+          recountBell();
 
           function showToast(notif) {
             var existing = document.getElementById('8bfr-toast');
@@ -814,9 +836,7 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
             _db.channel('global-notif-bell').on('postgres_changes', {
               event: 'INSERT', schema: 'public', table: 'notifications', filter: 'recipient_id=eq.' + _uid
             }, function(payload) {
-              _db.from('notifications').select('*', { count: 'exact', head: true }).eq('recipient_id', _uid).eq('is_read', false).then(function(r2) {
-                setBellBadge(r2.count || 0);
-              });
+              recountBell();
               if (payload && payload.new) showToast(payload.new);
             }).subscribe();
           }
