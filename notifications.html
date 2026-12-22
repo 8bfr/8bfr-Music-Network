@@ -86,11 +86,26 @@ function dedupeNotifs(list){
   list.forEach(function(n){
     var m=notifMeta(n);
     var actor=m.from_id||n.sender_id||n.actor_id||'';
-    var obj=m.post_id||m.link||'';
+    /* Only a real object id separates events. The link is NOT part of the key:
+       copies of the same acceptance are written by different pages, some with
+       a link in metadata and some without, and keying on it kept them apart. */
+    var obj=m.post_id||'';
     var day=(n.created_at||'').substring(0,10);
     var k=n.notif_type+'|'+actor+'|'+obj+'|'+day;
     if(!groups[k]){groups[k]=[];order.push(k);}
     groups[k].push(n);
+  });
+  /* A copy with no actor at all (the nameless "Someone" copy) belongs to the
+     named event of the same type, object and day when there is only one. */
+  var loose=order.filter(function(k){return k.split('|')[1]==='';});
+  loose.forEach(function(lk){
+    var lp=lk.split('|');
+    var named=order.filter(function(k){var p=k.split('|');return p[1]!==''&&p[0]===lp[0]&&p[2]===lp[2]&&p[3]===lp[3];});
+    if(named.length===1){
+      groups[named[0]]=groups[named[0]].concat(groups[lk]);
+      delete groups[lk];
+      order=order.filter(function(k){return k!==lk;});
+    }
   });
   var out=[];
   order.forEach(function(k){

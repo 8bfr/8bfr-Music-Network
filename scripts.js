@@ -784,13 +784,28 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
             var proceed = function() {
               _db.from('notifications').select('id,notif_type,metadata,created_at').eq('recipient_id', _uid).eq('is_read', false).limit(200).then(function(res) {
                 var rows = res.data || [];
-                var seen = {}, count = 0;
+                var seen = {}, seenNamed = {}, count = 0;
                 rows.forEach(function(n) {
                   var m = n.metadata || {};
                   if (typeof m === 'string') { try { m = JSON.parse(m); } catch(e) { m = {}; } }
-                  var k = n.notif_type + '|' + (m.from_id || '') + '|' + (m.post_id || m.link || '') + '|' + (n.created_at || '').substring(0, 10);
+                  /* Same key as the notifications page: never key on the link,
+                     copies of one event differ only by having one. */
+                  var base = n.notif_type + '|' + (m.post_id || '') + '|' + (n.created_at || '').substring(0, 10);
+                  var actor = m.from_id || n.sender_id || n.actor_id || '';
+                  if (actor) seenNamed[base] = 1;
+                  var k = base + '|' + actor;
                   if (!seen[k]) { seen[k] = 1; count++; }
                 });
+                /* Nameless copies merged into their named event do not count. */
+                var looseSeen = {};
+                rows.forEach(function(n) {
+                  var m = n.metadata || {};
+                  if (typeof m === 'string') { try { m = JSON.parse(m); } catch(e) { m = {}; } }
+                  var base = n.notif_type + '|' + (m.post_id || '') + '|' + (n.created_at || '').substring(0, 10);
+                  var actor = m.from_id || n.sender_id || n.actor_id || '';
+                  if (!actor && seenNamed[base] && !looseSeen[base]) { looseSeen[base] = 1; count--; }
+                });
+                if (count < 0) count = 0;
                 setBellBadge(count);
               });
             };
