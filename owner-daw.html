@@ -126,6 +126,8 @@
     font-size: 13px; font-weight: bold; font-family: "Courier New", monospace;
   }
   #btnMonitor.active { background: #fff; color: #000; }
+  #tunerReadout { cursor: pointer; }
+  #tunerReadout.active { background: #fff; color: #000; }
   #tunerReadout { color: #f5c542; }
   #clipBar {
     display: none; margin: 8px 12px 0; background: #26262a; border-radius: 14px; padding: 8px;
@@ -2228,7 +2230,42 @@ document.getElementById("btnMonitor").addEventListener("click", function () {
   if (isRecording) { stopMicTools(); startMicTools(); }
   setStatus(monitorOn ? "Monitor ON - you can hear yourself while you record. Headphones stop the squeal." : "Monitor OFF.");
 });
+
+/* Standalone tuner: tap the readout to run the tuner by itself (no monitor, no recording). */
+var tunerSoloOn = false, tunerSoloStream = null, tunerSoloAn = null, tunerSoloTimer = null;
+function tunerSoloStop() {
+  tunerSoloOn = false;
+  if (tunerSoloTimer) { clearInterval(tunerSoloTimer); tunerSoloTimer = null; }
+  if (tunerSoloStream) { try { tunerSoloStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} tunerSoloStream = null; }
+  tunerSoloAn = null;
+  var tr = document.getElementById("tunerReadout");
+  if (tr) { tr.textContent = "--"; tr.classList.remove("active"); }
+}
+function updateTunerSolo() {
+  if (!tunerSoloAn) return;
+  var keep = tunerAn; tunerAn = tunerSoloAn; updateTuner(); tunerAn = keep;
+}
+document.getElementById("tunerReadout").addEventListener("click", function () {
+  if (isRecording) { setStatus("The tuner is already live while you record."); return; }
+  if (tunerSoloOn) { tunerSoloStop(); setStatus("Tuner OFF."); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus("This browser cannot reach a microphone."); return; }
+  ensureCtx();
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+    .then(function (stream) {
+      tunerSoloStream = stream;
+      tunerSoloAn = AC.createAnalyser();
+      tunerSoloAn.fftSize = 2048;
+      AC.createMediaStreamSource(stream).connect(tunerSoloAn);
+      tunerSoloOn = true;
+      document.getElementById("tunerReadout").classList.add("active");
+      tunerSoloTimer = setInterval(updateTunerSolo, 130);
+      setStatus("Tuner ON - sing or play a note and it shows here. Tap the readout again to turn it off.");
+    })
+    .catch(function () { setStatus("Mic permission is needed for the tuner."); });
+});
+
 function startMicTools() {
+  if (tunerSoloOn) tunerSoloStop();
   if (!micStream || !AC) return;
   try {
     tunerAn = AC.createAnalyser();
