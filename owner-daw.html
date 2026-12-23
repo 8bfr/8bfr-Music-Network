@@ -605,6 +605,24 @@
       </select>
     </div>
     <div class="frow"><button id="btnNormalize" style="flex:1">NORMALIZE</button><button id="btnReverse" style="flex:1">REVERSE</button></div>
+    <div style="margin:16px 0 4px; font-size:12px; letter-spacing:2px; color:#98989f;">TOOLS</div>
+    <div class="frow"><label>Transpose</label><button id="btnTpDown" style="width:44px; flex:0 0 44px;">-</button><span class="val" id="tpVal" style="width:52px; text-align:center;">0 st</span><button id="btnTpUp" style="width:44px; flex:0 0 44px;">+</button><button id="btnTpGo" style="flex:1">APPLY</button></div>
+    <div class="frow"><label>Stretch</label><input type="range" id="tsRange" min="50" max="200" step="5" value="100"><span class="val" id="tsVal">100%</span></div>
+    <div class="frow"><button id="btnStretch" style="flex:1">TIMESTRETCH</button></div>
+    <div class="frow"><button id="btnDenoise" style="flex:1">DENOISE</button><button id="btnVoiceClean" style="flex:1">VOICE CLEANER</button></div>
+    <div style="margin:14px 0 4px; font-size:12px; letter-spacing:2px; color:#98989f;">VOICE CHANGER</div>
+    <div class="frow"><button id="btnVcDeep" style="flex:1">DEEP</button><button id="btnVcHigh" style="flex:1">HIGH</button><button id="btnVcRobot" style="flex:1">ROBOT</button><button id="btnVcChip" style="flex:1">CHIPMUNK</button></div>
+    <div style="margin:14px 0 4px; font-size:12px; letter-spacing:2px; color:#98989f;">HARMONIZER</div>
+    <div class="frow"><button id="btnHarm3" style="flex:1">+3RD</button><button id="btnHarm5" style="flex:1">+5TH</button><button id="btnHarmOct" style="flex:1">+OCTAVE</button></div>
+    <div style="margin:14px 0 4px; font-size:12px; letter-spacing:2px; color:#98989f;">AUDIO TO MIDI</div>
+    <button id="btnToMidi" style="width:100%; padding:12px; background:#2c2c2e; color:#fff; font-weight:bold;">LIST THE NOTES IN THIS CLIP</button>
+    <div id="midiOut" style="display:none; margin-top:10px;">
+      <div id="midiList" style="max-height:150px; overflow-y:auto; background:#111; border:1px solid #2c2c2e; border-radius:8px; padding:8px 10px; font-family:'Courier New',monospace; font-size:12px; line-height:1.7; color:#e8e8e8;"></div>
+      <button id="btnMidiDl" style="width:100%; padding:12px; background:#f5c542; color:#000; font-weight:bold; margin-top:8px;">Download .mid file</button>
+    </div>
+    <div style="margin:14px 0 4px; font-size:12px; letter-spacing:2px; color:#98989f;">SPLITTER</div>
+    <button id="btnSplitter" style="width:100%; padding:12px; background:#2c2c2e; color:#fff; font-weight:bold;">SPLIT THIS CLIP INTO STEMS</button>
+    <div style="font-size:12px; color:#98989f; margin-top:6px; line-height:1.5;">Sends this clip to the 8BFR stem splitter and brings back Vocals, Drums, Bass and Other as new tracks at the same start spot. Takes about 2-4 minutes - you can close this sheet while it works. Your original clip is not changed.</div>
     <button class="sheetItem" id="clipClose">
       <span class="dot" style="background:#3a3a3c;">X</span>
       <span><span class="st">Done</span></span>
@@ -2603,6 +2621,687 @@ document.getElementById("btnApApply").addEventListener("click", function () {
 });
 document.getElementById("apStrength").addEventListener("input", function () { apCache = null; });
 document.getElementById("apClose").addEventListener("click", function () { apStopPreview(); });
+/* ============================== CLIP TOOLS (BandLab edit tools) ============================== */
+/* === CLIP TOOLS DSP START === */
+var ctWinCache = {};
+function ctHann(n) {
+  if (ctWinCache[n]) return ctWinCache[n];
+  var w = new Float32Array(n);
+  for (var i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1));
+  ctWinCache[n] = w;
+  return w;
+}
+/* Waveform-similarity OLA (WSOLA) time stretch: pitch unchanged, output is
+   len*S samples per channel. Plain OLA pulls steady tones off pitch (up to
+   half the hop rate), so each grain's input position is searched around its
+   nominal spot for the alignment that best continues the previous grain -
+   the same overlap-add family as the AutoPitch time-warp, made phase-true. */
+function ctGrainCenters(din, start, S, outLen) {
+  var WIN = 2048, HOP = 512, DELTA = 512, L = 512;
+  var nG = Math.floor((outLen + WIN) / HOP) + 1;
+  var centers = new Float32Array(nG);
+  var prevBase = 0, dinLen = din.length;
+  function scoreAt(ctr, tgtBase) {
+    var base = Math.round(ctr), score = 0;
+    for (var t = -WIN / 2; t < -WIN / 2 + L; t += 3) {
+      var ia = base + t, ib = tgtBase + t;
+      if (ia < 0 || ia >= dinLen || ib < 0 || ib >= dinLen) continue;
+      score += din[ia] * din[ib];
+    }
+    return score;
+  }
+  for (var g = 0; g < nG; g++) {
+    var c = g * HOP;
+    var iNom = start + c / S;
+    if (g === 0) { centers[g] = iNom; prevBase = Math.round(iNom); continue; }
+    var tgt = prevBase + HOP;
+    var bestD = 0, bestScore = scoreAt(iNom, tgt);
+    for (var d = -DELTA; d <= DELTA; d += 2) {
+      if (d === 0) continue;
+      var sc = scoreAt(iNom + d, tgt);
+      if (sc > bestScore) { bestScore = sc; bestD = d; }
+    }
+    for (var d2 = bestD - 1; d2 <= bestD + 1; d2++) {
+      if (d2 === bestD || d2 < -DELTA || d2 > DELTA) continue;
+      var sc2 = scoreAt(iNom + d2, tgt);
+      if (sc2 > bestScore) { bestScore = sc2; bestD = d2; }
+    }
+    centers[g] = iNom + bestD;
+    prevBase = Math.round(centers[g]);
+  }
+  return centers;
+}
+function ctOlaStretchMC(srcB, segStart, segLen, S) {
+  var WIN = 2048, HOP = 512;
+  var outLen = Math.max(1, Math.round(segLen * S));
+  var win = ctHann(WIN);
+  var centers = ctGrainCenters(srcB.getChannelData(0), segStart, S, outLen);
+  var chans = [];
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++) {
+    var din = srcB.getChannelData(ch), dinLen = din.length;
+    var out = new Float32Array(outLen + WIN);
+    var norm = new Float32Array(outLen + WIN);
+    for (var g = 0; g < centers.length; g++) {
+      var c = g * HOP, ctr = centers[g];
+      for (var k = 0; k < WIN; k++) {
+        var oPos = c - WIN / 2 + k;
+        if (oPos < 0 || oPos >= outLen + WIN) continue;
+        var iPos = ctr + (k - WIN / 2);
+        if (iPos < 0 || iPos >= dinLen - 1) continue;
+        var iA = Math.floor(iPos), fA = iPos - iA;
+        out[oPos] += (din[iA] * (1 - fA) + din[iA + 1] * fA) * win[k];
+        norm[oPos] += win[k];
+      }
+    }
+    var res = new Float32Array(outLen);
+    for (var o = 0; o < outLen; o++) res[o] = norm[o] > 0.35 ? out[o] / norm[o] : out[o];
+    chans.push(res);
+  }
+  return chans;
+}
+function ctResample(din, rate) {
+  var outLen = Math.max(1, Math.round(din.length / rate));
+  var out = new Float32Array(outLen);
+  for (var i = 0; i < outLen; i++) {
+    var p = i * rate;
+    var iA = Math.floor(p);
+    if (iA >= din.length - 1) out[i] = din[din.length - 1];
+    else { var fA = p - iA; out[i] = din[iA] * (1 - fA) + din[iA + 1] * fA; }
+  }
+  return out;
+}
+/* Pitch shift by semitones, length preserved: time-stretch by p, resample by p. */
+function ctPitchShiftBuf(srcB, segStart, segLen, semis) {
+  var p = Math.pow(2, semis / 12);
+  var out = AC.createBuffer(srcB.numberOfChannels, segLen, srcB.sampleRate);
+  var stretched = ctOlaStretchMC(srcB, segStart, segLen, p);
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++) {
+    var shifted = ctResample(stretched[ch], p);
+    var dout = out.getChannelData(ch);
+    var n = Math.min(segLen, shifted.length);
+    for (var i = 0; i < n; i++) dout[i] = shifted[i];
+  }
+  return out;
+}
+/* Time stretch to T times the length, pitch preserved. */
+function ctTimeStretchBuf(srcB, segStart, segLen, T) {
+  var outLen = Math.max(1, Math.round(segLen * T));
+  var out = AC.createBuffer(srcB.numberOfChannels, outLen, srcB.sampleRate);
+  var chans = ctOlaStretchMC(srcB, segStart, segLen, T);
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++) out.getChannelData(ch).set(chans[ch]);
+  return out;
+}
+function ctRingModBuf(srcB, segStart, segLen, hz) {
+  var sr = srcB.sampleRate;
+  var out = AC.createBuffer(srcB.numberOfChannels, segLen, sr);
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++) {
+    var din = srcB.getChannelData(ch), dout = out.getChannelData(ch);
+    for (var i = 0; i < segLen; i++) {
+      var ph = (i / sr * hz) % 1;
+      dout[i] = din[segStart + i] * (ph < 0.5 ? 1 : -1);
+    }
+  }
+  return out;
+}
+/* Original at full level + pitch-shifted copy mixed under it. Peak-safe. */
+function ctMixHarmonyBuf(srcB, segStart, segLen, semis, mix) {
+  var shifted = ctPitchShiftBuf(srcB, segStart, segLen, semis);
+  var out = AC.createBuffer(srcB.numberOfChannels, segLen, srcB.sampleRate);
+  var peak = 0;
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++) {
+    var din = srcB.getChannelData(ch), sh = shifted.getChannelData(ch), dout = out.getChannelData(ch);
+    for (var i = 0; i < segLen; i++) {
+      var v = din[segStart + i] + sh[i] * mix;
+      dout[i] = v;
+      var a = Math.abs(v);
+      if (a > peak) peak = a;
+    }
+  }
+  if (peak > 0.99) {
+    var g = 0.99 / peak;
+    for (var c2 = 0; c2 < srcB.numberOfChannels; c2++) {
+      var d2 = out.getChannelData(c2);
+      for (var j = 0; j < segLen; j++) d2[j] *= g;
+    }
+  }
+  return out;
+}
+function ctFft(re, im, invert) {
+  var n = re.length;
+  for (var i = 1, j = 0; i < n; i++) {
+    var bit = n >> 1;
+    while (j & bit) { j ^= bit; bit >>= 1; }
+    j ^= bit;
+    if (i < j) {
+      var tr = re[i]; re[i] = re[j]; re[j] = tr;
+      var ti = im[i]; im[i] = im[j]; im[j] = ti;
+    }
+  }
+  for (var len = 2; len <= n; len <<= 1) {
+    var ang = (2 * Math.PI / len) * (invert ? 1 : -1);
+    var wr = Math.cos(ang), wi = Math.sin(ang);
+    for (var i2 = 0; i2 < n; i2 += len) {
+      var cwr = 1, cwi = 0;
+      for (var k = 0; k < len / 2; k++) {
+        var ur = re[i2 + k], ui = im[i2 + k];
+        var vr = re[i2 + k + len / 2] * cwr - im[i2 + k + len / 2] * cwi;
+        var vi = re[i2 + k + len / 2] * cwi + im[i2 + k + len / 2] * cwr;
+        re[i2 + k] = ur + vr; im[i2 + k] = ui + vi;
+        re[i2 + k + len / 2] = ur - vr; im[i2 + k + len / 2] = ui - vi;
+        var nwr = cwr * wr - cwi * wi; cwi = cwr * wi + cwi * wr; cwr = nwr;
+      }
+    }
+  }
+  if (invert) { for (var i3 = 0; i3 < n; i3++) { re[i3] /= n; im[i3] /= n; } }
+}
+/* Spectral gate: noise profile comes from the quietest 20 percent of frames,
+   then every bin is pulled toward that floor with a gentle 0.12 gain floor so
+   hiss drops but the voice stays natural. */
+function ctDenoiseBuf(srcB, segStart, segLen) {
+  var sr = srcB.sampleRate, WIN = 2048, HOP = 1024;
+  var out = AC.createBuffer(srcB.numberOfChannels, segLen, sr);
+  if (segLen < WIN) {
+    for (var c0 = 0; c0 < srcB.numberOfChannels; c0++)
+      out.getChannelData(c0).set(srcB.getChannelData(c0).subarray(segStart, segStart + segLen));
+    return out;
+  }
+  var win = ctHann(WIN);
+  var nFrames = Math.ceil((segLen - WIN) / HOP) + 1;
+  var ch0 = srcB.getChannelData(0);
+  var frameE = new Float32Array(nFrames);
+  for (var fi = 0; fi < nFrames; fi++) {
+    var e = 0, base = segStart + fi * HOP;
+    for (var s = 0; s < WIN; s += 8) {
+      var idx = base + s;
+      var v = idx < ch0.length ? ch0[idx] : 0;
+      e += v * v;
+    }
+    frameE[fi] = e;
+  }
+  var sorted = Array.prototype.slice.call(frameE).sort(function (a, b) { return a - b; });
+  var nQuiet = Math.max(2, Math.floor(nFrames * 0.2));
+  var thresh = sorted[Math.min(sorted.length - 1, nQuiet - 1)];
+  var noiseMag = new Float32Array(WIN / 2 + 1);
+  var qCount = 0;
+  var re = new Float32Array(WIN), im = new Float32Array(WIN);
+  for (var fj = 0; fj < nFrames; fj++) {
+    if (frameE[fj] > thresh) continue;
+    var b2 = segStart + fj * HOP;
+    for (var s2 = 0; s2 < WIN; s2++) {
+      var ix2 = b2 + s2;
+      re[s2] = (ix2 < ch0.length ? ch0[ix2] : 0) * win[s2];
+      im[s2] = 0;
+    }
+    ctFft(re, im, false);
+    for (var bin = 0; bin <= WIN / 2; bin++) noiseMag[bin] += Math.sqrt(re[bin] * re[bin] + im[bin] * im[bin]);
+    qCount++;
+  }
+  if (qCount > 0) for (var b3 = 0; b3 <= WIN / 2; b3++) noiseMag[b3] /= qCount;
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++) {
+    var din = srcB.getChannelData(ch), dout = out.getChannelData(ch);
+    var acc = new Float32Array(segLen + WIN), norm = new Float32Array(segLen + WIN);
+    for (var fr = 0; fr < nFrames; fr++) {
+      var st = fr * HOP, src0 = segStart + st;
+      for (var s3 = 0; s3 < WIN; s3++) {
+        var ix3 = src0 + s3;
+        re[s3] = (ix3 < din.length ? din[ix3] : 0) * win[s3];
+        im[s3] = 0;
+      }
+      ctFft(re, im, false);
+      for (var bn = 0; bn < WIN; bn++) {
+        var bb = bn <= WIN / 2 ? bn : WIN - bn;
+        var mag = Math.sqrt(re[bn] * re[bn] + im[bn] * im[bn]);
+        if (mag > 1e-9) {
+          var g = 1 - 1.7 * noiseMag[bb] / mag;
+          if (g < 0.12) g = 0.12;
+          if (g > 1) g = 1;
+          re[bn] *= g; im[bn] *= g;
+        }
+      }
+      ctFft(re, im, true);
+      for (var s4 = 0; s4 < WIN; s4++) { acc[st + s4] += re[s4] * win[s4]; norm[st + s4] += win[s4] * win[s4]; }
+    }
+    for (var o = 0; o < segLen; o++) dout[o] = norm[o] > 0.2 ? acc[o] / norm[o] : acc[o];
+  }
+  return out;
+}
+/* Note segmentation over the AutoPitch pitch detector: min note 90 ms,
+   unvoiced gaps under 60 ms inside a note are merged. */
+function ctSegmentNotes(data, segStart, segLen, sr) {
+  var WIN = 2048, HOP = 1024;
+  var notes = [];
+  if (segLen < WIN) return notes;
+  var nFrames = Math.floor((segLen - WIN) / HOP) + 1;
+  var cur = null, gap = 0;
+  function flush() {
+    if (!cur) return;
+    var dur = cur.end - cur.start;
+    if (dur >= 0.09 && cur.midi >= 0 && cur.midi <= 127) notes.push({ midi: cur.midi, start: cur.start, dur: dur });
+    cur = null;
+  }
+  for (var i = 0; i < nFrames; i++) {
+    var freq = framePitch(data, segStart + i * HOP, WIN, sr);
+    var t = i * HOP / sr;
+    if (freq > 0) {
+      var midi = Math.round(69 + 12 * Math.log2(freq / 440));
+      if (cur && midi === cur.midi) { cur.end = t + HOP / sr; gap = 0; }
+      else { flush(); cur = { midi: midi, start: t, end: t + HOP / sr }; gap = 0; }
+    } else if (cur) {
+      gap++;
+      if (gap * HOP / sr > 0.06) flush();
+    }
+  }
+  flush();
+  return notes;
+}
+function ctVlq(n) {
+  var b = [n & 127];
+  n >>= 7;
+  while (n > 0) { b.unshift((n & 127) | 128); n >>= 7; }
+  return b;
+}
+/* Minimal Standard MIDI File: format 0, one track, 480 ticks per quarter. */
+function ctBuildMidi(notes, bpm) {
+  var tpq = 480;
+  var tps = tpq * bpm / 60;
+  var evs = [];
+  for (var i = 0; i < notes.length; i++) {
+    var on = Math.round(notes[i].start * tps);
+    var off = Math.max(on + 10, Math.round((notes[i].start + notes[i].dur) * tps));
+    evs.push({ t: on, s: 144, n: notes[i].midi, v: 100 });
+    evs.push({ t: off, s: 128, n: notes[i].midi, v: 0 });
+  }
+  evs.sort(function (a, b) { return (a.t - b.t) || (a.s - b.s); });
+  var track = [];
+  var mpq = Math.round(60000000 / bpm);
+  track.push(0, 255, 81, 3, (mpq >> 16) & 255, (mpq >> 8) & 255, mpq & 255);
+  var last = 0, active = {};
+  function pushEv(delta, s, n, v) {
+    var d = ctVlq(delta);
+    for (var q = 0; q < d.length; q++) track.push(d[q]);
+    track.push(s, n, v);
+  }
+  for (var e = 0; e < evs.length; e++) {
+    var ev = evs[e];
+    if (ev.s === 144 && active[ev.n]) { pushEv(ev.t - last, 128, ev.n, 0); last = ev.t; active[ev.n] = false; }
+    pushEv(ev.t - last, ev.s, ev.n, ev.v);
+    last = ev.t;
+    active[ev.n] = (ev.s === 144);
+  }
+  track.push(0, 255, 47, 0);
+  var bytes = [77, 84, 104, 100, 0, 0, 0, 6, 0, 0, 0, 1, 1, 224, 77, 84, 114, 107];
+  var tl = track.length;
+  bytes.push((tl >>> 24) & 255, (tl >>> 16) & 255, (tl >>> 8) & 255, tl & 255);
+  for (var j = 0; j < tl; j++) bytes.push(track[j]);
+  return new Uint8Array(bytes);
+}
+/* === CLIP TOOLS DSP END === */
+function ctSegOf(f) {
+  var entry = buffers[f.clip.bufferId];
+  if (!entry) return null;
+  var srcB = entry.buffer, sr = srcB.sampleRate;
+  var segStart = Math.floor((f.clip.offset || 0) * sr);
+  var segLen = Math.min(srcB.length - segStart, Math.floor(f.clip.duration * (f.clip.rate || 1) * sr));
+  if (segLen < 256) return null;
+  return { entry: entry, srcB: srcB, sr: sr, segStart: segStart, segLen: segLen };
+}
+function ctApply(f, buf, suffix, newDurSec, msg) {
+  var entry = buffers[f.clip.bufferId];
+  if (!entry || !buf) return;
+  pushUndo();
+  var bid = uid();
+  buffers[bid] = { buffer: buf, name: entry.name + suffix, blob: null, peaks: computePeaks(buf) };
+  f.clip.bufferId = bid;
+  f.clip.offset = 0;
+  if (newDurSec != null) f.clip.duration = newDurSec;
+  else f.clip.duration = Math.min(f.clip.duration, buf.duration / (f.clip.rate || 1));
+  apCache = null;
+  renderLanes(); syncClipPanel();
+  setStatus(msg);
+}
+function ctRun(btn, statusText, fn) {
+  var f = selClipId ? clipById(selClipId) : null;
+  if (!f) { setStatus("Select a clip first."); return; }
+  ensureCtx();
+  var seg = ctSegOf(f);
+  if (!seg) { setStatus("That clip is too short for this tool."); return; }
+  var old = btn.textContent;
+  btn.textContent = "Working...";
+  setStatus(statusText);
+  setTimeout(function () {
+    try { fn(f, seg); }
+    catch (e) { setStatus("That tool hit a problem - nothing was changed."); }
+    btn.textContent = old;
+  }, 30);
+}
+/* ---- Transpose ---- */
+var ctTpSemis = 0;
+function ctTpShow() {
+  document.getElementById("tpVal").textContent = (ctTpSemis > 0 ? "+" : "") + ctTpSemis + " st";
+}
+document.getElementById("btnTpDown").addEventListener("click", function () {
+  ctTpSemis = Math.max(-12, ctTpSemis - 1); ctTpShow();
+});
+document.getElementById("btnTpUp").addEventListener("click", function () {
+  ctTpSemis = Math.min(12, ctTpSemis + 1); ctTpShow();
+});
+document.getElementById("btnTpGo").addEventListener("click", function () {
+  if (ctTpSemis === 0) { setStatus("Transpose is at 0 - tap - or + to pick a shift first, then APPLY."); return; }
+  var semis = ctTpSemis;
+  var label = (semis > 0 ? "+" : "") + semis + " st";
+  ctRun(this, "Transposing " + label + "...", function (f, seg) {
+    var buf = ctPitchShiftBuf(seg.srcB, seg.segStart, seg.segLen, semis);
+    ctApply(f, buf, " (transposed " + label + ")", null,
+      "Transposed " + label + " - same length, pitch moved. Undo is on the Studio bar.");
+    ctTpSemis = 0; ctTpShow();
+  });
+});
+/* ---- Timestretch ---- */
+document.getElementById("tsRange").addEventListener("input", function () {
+  document.getElementById("tsVal").textContent = this.value + "%";
+});
+document.getElementById("btnStretch").addEventListener("click", function () {
+  var pct = parseInt(document.getElementById("tsRange").value, 10);
+  if (pct === 100) { setStatus("Stretch is at 100% - slide it first (50% is half as long, 200% is twice as long)."); return; }
+  var T = pct / 100;
+  ctRun(this, "Timestretching to " + pct + "%...", function (f, seg) {
+    var buf = ctTimeStretchBuf(seg.srcB, seg.segStart, seg.segLen, T);
+    ctApply(f, buf, " (stretched " + pct + "%)", f.clip.duration * T,
+      "Timestretched to " + pct + "% length - pitch stayed the same.");
+  });
+});
+/* ---- Denoise ---- */
+document.getElementById("btnDenoise").addEventListener("click", function () {
+  ctRun(this, "Denoising - measuring the hiss and pulling it down...", function (f, seg) {
+    var buf = ctDenoiseBuf(seg.srcB, seg.segStart, seg.segLen);
+    ctApply(f, buf, " (denoised)", null, "Denoise done - the hiss floor dropped, voice left natural.");
+  });
+});
+/* ---- Voice Cleaner (cleanup EQ render, then the same denoise) ---- */
+function ctCopySegment(srcB, segStart, segLen) {
+  var b = AC.createBuffer(srcB.numberOfChannels, segLen, srcB.sampleRate);
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++)
+    b.getChannelData(ch).set(srcB.getChannelData(ch).subarray(segStart, segStart + segLen));
+  return b;
+}
+document.getElementById("btnVoiceClean").addEventListener("click", function () {
+  var f = selClipId ? clipById(selClipId) : null;
+  if (!f) { setStatus("Select a clip first."); return; }
+  ensureCtx();
+  var seg = ctSegOf(f);
+  if (!seg) { setStatus("That clip is too short for this tool."); return; }
+  var btn = this, old = btn.textContent;
+  btn.textContent = "Working...";
+  setStatus("Voice Cleaner working - rumble cut, presence lift, then denoise...");
+  setTimeout(function () {
+    try {
+      var sr = seg.sr;
+      var off = new OfflineAudioContext(seg.srcB.numberOfChannels, seg.segLen, sr);
+      var src = off.createBufferSource();
+      src.buffer = ctCopySegment(seg.srcB, seg.segStart, seg.segLen);
+      var hp = off.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 80; hp.Q.value = 0.7;
+      var pres = off.createBiquadFilter(); pres.type = "peaking"; pres.frequency.value = 3400; pres.Q.value = 0.9; pres.gain.value = 3;
+      var air = off.createBiquadFilter(); air.type = "highshelf"; air.frequency.value = 8000; air.gain.value = 2;
+      src.connect(hp); hp.connect(pres); pres.connect(air); air.connect(off.destination);
+      src.start();
+      off.startRendering().then(function (eqBuf) {
+        var buf = null;
+        try { buf = ctDenoiseBuf(eqBuf, 0, eqBuf.length); } catch (e) {}
+        btn.textContent = old;
+        if (!buf) { setStatus("Voice Cleaner hit a problem - nothing was changed."); return; }
+        ctApply(f, buf, " (voice cleaned)", null,
+          "Voice Cleaner done - rumble under 80 Hz cut, presence lifted, hiss pulled down.");
+      }).catch(function () {
+        btn.textContent = old;
+        setStatus("Voice Cleaner hit a problem - nothing was changed.");
+      });
+    } catch (e) {
+      btn.textContent = old;
+      setStatus("Voice Cleaner hit a problem - nothing was changed.");
+    }
+  }, 30);
+});
+/* ---- Voice Changer ---- */
+function ctVoiceChange(btn, semis, label) {
+  ctRun(btn, "Voice Changer - " + label + " working...", function (f, seg) {
+    var buf = ctPitchShiftBuf(seg.srcB, seg.segStart, seg.segLen, semis);
+    ctApply(f, buf, " (" + label.toLowerCase() + " voice)", null, "Voice Changer: " + label + " applied.");
+  });
+}
+document.getElementById("btnVcDeep").addEventListener("click", function () { ctVoiceChange(this, -4, "Deep"); });
+document.getElementById("btnVcHigh").addEventListener("click", function () { ctVoiceChange(this, 4, "High"); });
+document.getElementById("btnVcChip").addEventListener("click", function () { ctVoiceChange(this, 8, "Chipmunk"); });
+document.getElementById("btnVcRobot").addEventListener("click", function () {
+  ctRun(this, "Voice Changer - Robot working...", function (f, seg) {
+    var buf = ctRingModBuf(seg.srcB, seg.segStart, seg.segLen, 50);
+    ctApply(f, buf, " (robot voice)", null, "Voice Changer: Robot applied.");
+  });
+});
+/* ---- Harmonizer ---- */
+function ctHarmony(btn, semis, label) {
+  ctRun(btn, "Harmonizer working - building the " + label + " harmony...", function (f, seg) {
+    var buf = ctMixHarmonyBuf(seg.srcB, seg.segStart, seg.segLen, semis, 0.4);
+    ctApply(f, buf, " (harmony " + label + ")", null,
+      "Harmony added: " + label + " singing under your original at 40 percent.");
+  });
+}
+document.getElementById("btnHarm3").addEventListener("click", function () {
+  var minor = (project.key || "").toLowerCase().indexOf("minor") >= 0;
+  ctHarmony(this, minor ? 3 : 4, "+3rd");
+});
+document.getElementById("btnHarm5").addEventListener("click", function () { ctHarmony(this, 7, "+5th"); });
+document.getElementById("btnHarmOct").addEventListener("click", function () { ctHarmony(this, 12, "+octave"); });
+/* ---- Audio to MIDI ---- */
+var ctMidiNotes = null;
+function ctNoteName(midi) {
+  return NOTE_NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi / 12) - 1);
+}
+document.getElementById("btnToMidi").addEventListener("click", function () {
+  var f = selClipId ? clipById(selClipId) : null;
+  if (!f) { setStatus("Select a clip first."); return; }
+  ensureCtx();
+  var seg = ctSegOf(f);
+  if (!seg) { setStatus("That clip is too short to read notes from."); return; }
+  var btn = this, old = btn.textContent;
+  btn.textContent = "Working...";
+  setStatus("Listening to the clip and writing down its notes...");
+  setTimeout(function () {
+    try {
+      var notes = ctSegmentNotes(seg.srcB.getChannelData(0), seg.segStart, seg.segLen, seg.sr);
+      ctMidiNotes = notes;
+      var list = document.getElementById("midiList");
+      if (!notes.length) {
+        list.innerHTML = "No clear notes found. This works best on one voice or one instrument playing one note at a time.";
+      } else {
+        var html = "";
+        var show = Math.min(notes.length, 60);
+        for (var i = 0; i < show; i++)
+          html += ctNoteName(notes[i].midi) + " &nbsp;" + notes[i].start.toFixed(2) + "s &nbsp;(" + notes[i].dur.toFixed(2) + "s)<br>";
+        if (notes.length > show) html += "...and " + (notes.length - show) + " more notes";
+        list.innerHTML = html;
+      }
+      document.getElementById("midiOut").style.display = "block";
+      setStatus("Audio to MIDI: found " + notes.length + " notes in this clip.");
+    } catch (e) {
+      setStatus("Audio to MIDI hit a problem - nothing was changed.");
+    }
+    btn.textContent = old;
+  }, 30);
+});
+document.getElementById("btnMidiDl").addEventListener("click", function () {
+  if (!ctMidiNotes || !ctMidiNotes.length) { setStatus("List the notes first - there is no MIDI to download yet."); return; }
+  var bytes = ctBuildMidi(ctMidiNotes, project.bpm || 90);
+  var blob = new Blob([bytes], { type: "audio/midi" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = "clip-notes.mid";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 400);
+  setStatus("MIDI file downloaded - the notes above, timed at " + (project.bpm || 90) + " BPM.");
+});
+/* ---- Splitter: the 8BFR stem-split service (same contract as stem-splitter.html) ---- */
+var ctSplitBusy = false;
+var CT_SB_URL = "https://hbyoilmzlmqnapwodfxh.supabase.co";
+var CT_SB_KEY = "sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y";
+var CT_API = "https://8bfr-api.vercel.app";
+function ctSbClient() {
+  if (window._8bfrDb) return window._8bfrDb;
+  if (window.supabase && window.supabase.createClient) {
+    if (!window._ctSb) window._ctSb = window.supabase.createClient(CT_SB_URL, CT_SB_KEY);
+    return window._ctSb;
+  }
+  return null;
+}
+function ctSbUser(sb, tries) {
+  return sb.auth.getSession().then(function (res) {
+    var user = res && res.data && res.data.session ? res.data.session.user : null;
+    if (user) return user;
+    if (tries > 0) return new Promise(function (r) { setTimeout(r, 300); }).then(function () { return ctSbUser(sb, tries - 1); });
+    return sb.auth.getUser().then(function (r2) { return r2 && r2.data ? r2.data.user : null; }).catch(function () { return null; });
+  }).catch(function () { return null; });
+}
+function ctStemTitle(key) {
+  return key.replace(/_/g, " ").replace(/\b\w/g, function (m) { return m.toUpperCase(); });
+}
+function ctPollStems(predId, btn) {
+  var maxAttempts = 90; // 90 x 5s, like the splitter page's standard mode
+  function step(attempt) {
+    return new Promise(function (r) { setTimeout(r, 5000); }).then(function () {
+      return fetch(CT_API + "/api/replicate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "stem-poll", prediction_id: predId })
+      }).then(function (res) { return res.json(); }).then(function (pollData) {
+        if (pollData && pollData.status === "succeeded" && pollData.stems) return { stems: pollData.stems };
+        if (pollData && pollData.status === "failed") return { error: "the separation failed - " + (pollData.error || "unknown error") };
+        if (attempt + 1 >= maxAttempts) return { error: "timed out after about 7 minutes - try again in a bit." };
+        var elapsed = (attempt + 1) * 5;
+        setStatus("Splitter: processing stems... " + elapsed + "s elapsed (usually 2-4 minutes). You can close this sheet - it keeps working.");
+        btn.textContent = "Splitting... " + elapsed + "s";
+        return step(attempt + 1);
+      }).catch(function () {
+        if (attempt + 1 >= maxAttempts) return { error: "lost contact with the API - try again." };
+        return step(attempt + 1);
+      });
+    });
+  }
+  return step(0);
+}
+function ctAddStems(stems, srcStart, srcName) {
+  pushUndo();
+  var order = ["vocals", "drums", "bass", "other"];
+  var keys = order.filter(function (k) { return !!stems[k]; });
+  Object.keys(stems).forEach(function (k) { if (stems[k] && keys.indexOf(k) < 0) keys.push(k); });
+  var added = [];
+  var chain = Promise.resolve();
+  keys.forEach(function (key) {
+    chain = chain.then(function () {
+      return fetch(stems[key]).then(function (res) { return res.blob(); }).then(function (blob) {
+        return blob.arrayBuffer().then(function (ab) { return AC.decodeAudioData(ab); }).then(function (buf) {
+          var title = ctStemTitle(key);
+          var bid = uid();
+          buffers[bid] = { buffer: buf, name: srcName + " (" + title + ")", blob: blob, peaks: computePeaks(buf) };
+          var track = newTrack(title);
+          project.tracks.push(track);
+          if (AC) chains[track.id] = buildChain(track);
+          track.clips.push({ id: uid(), bufferId: bid, start: srcStart, offset: 0, duration: buf.duration, gain: 1, fadeIn: 0, fadeOut: 0, rate: 1 });
+          added.push(title);
+        });
+      }).catch(function () {
+        setStatus("Splitter: the " + key + " stem could not be downloaded - the others still land.");
+      });
+    });
+  });
+  return chain.then(function () {
+    if (added.length) { renderAll(); scheduleAutosave(); }
+    return added;
+  });
+}
+document.getElementById("btnSplitter").addEventListener("click", function () {
+  if (ctSplitBusy) { setStatus("Splitter is already working on a clip - give it a few minutes."); return; }
+  var f = selClipId ? clipById(selClipId) : null;
+  if (!f) { setStatus("Select a clip first."); return; }
+  ensureCtx();
+  var seg = ctSegOf(f);
+  if (!seg) { setStatus("That clip is too short to split."); return; }
+  var sb = ctSbClient();
+  if (!sb) { setStatus("Splitter needs the signed-in owner page - the Supabase library is not loaded here."); return; }
+  var btn = this, oldText = btn.textContent;
+  var srcStart = f.clip.start, srcName = seg.entry.name || "Clip";
+  ctSplitBusy = true;
+  btn.disabled = true;
+  btn.textContent = "Splitting...";
+  function done(msg) {
+    ctSplitBusy = false;
+    btn.disabled = false;
+    btn.textContent = oldText;
+    if (msg) setStatus(msg);
+  }
+  setStatus("Splitter: getting your sign-in...");
+  ctSbUser(sb, 5).then(function (user) {
+    if (!user) { done("Splitter: no signed-in user found - sign in to 8bfr.com first, then try again."); return; }
+    var entry = seg.entry, file, fname;
+    var stamp = Date.now() + "-" + Math.random().toString(36).slice(2, 8);
+    if (entry.blob) {
+      var ext = "wav";
+      if (entry.blob.name && entry.blob.name.indexOf(".") > 0) ext = entry.blob.name.split(".").pop();
+      else if (entry.blob.type && entry.blob.type.indexOf("mpeg") >= 0) ext = "mp3";
+      else if (entry.blob.type && entry.blob.type.indexOf("mp4") >= 0) ext = "m4a";
+      else if (entry.blob.type && entry.blob.type.indexOf("webm") >= 0) ext = "webm";
+      fname = "stem-input-" + stamp + "." + ext;
+      file = new File([entry.blob], fname, { type: entry.blob.type || "audio/wav" });
+    } else {
+      fname = "stem-input-" + stamp + ".wav";
+      file = new File([bufferToWavBlob(seg.srcB)], fname, { type: "audio/wav" });
+    }
+    var path = user.id + "/" + fname;
+    setStatus("Splitter: uploading the clip...");
+    sb.storage.from("temp-uploads").upload(path, file, { cacheControl: "300", upsert: false, contentType: file.type || "audio/mpeg" })
+      .then(function (r) {
+        if (!r.error) return sb.storage.from("temp-uploads").getPublicUrl(path).data.publicUrl;
+        return sb.storage.from("uploads").upload(path, file, { cacheControl: "300", upsert: false, contentType: file.type || "audio/mpeg" })
+          .then(function (r2) {
+            if (r2.error) throw new Error("Upload failed: " + r.error.message + " / " + r2.error.message);
+            return sb.storage.from("uploads").getPublicUrl(path).data.publicUrl;
+          });
+      })
+      .then(function (audioUrl) {
+        setStatus("Splitter: starting the separation...");
+        return fetch(CT_API + "/api/replicate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "stem-split", user_id: user.id, audio_url: audioUrl, two_stems: null, mode: undefined })
+        });
+      })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        if (!data || !data.ok) {
+          if (data && data.code === "UPGRADE_REQUIRED") { done("Splitter: the API says this feature needs a paid plan (UPGRADE_REQUIRED)."); return; }
+          if (data && data.code === "LIMIT_REACHED") { done("Splitter: monthly limit reached (" + (data.used || "?") + "/" + (data.max || data.limit || "?") + ")."); return; }
+          done("Splitter: the API would not start - " + ((data && data.error) || "unknown error"));
+          return;
+        }
+        if (!data.prediction_id) { done("Splitter: the API did not return a job id."); return; }
+        ctPollStems(data.prediction_id, btn).then(function (out) {
+          if (!out) { done(); return; }
+          if (out.error) { done("Splitter: " + out.error); return; }
+          ctAddStems(out.stems, srcStart, srcName).then(function (added) {
+            if (!added.length) { done("Splitter finished but no stems could be added - try again."); return; }
+            done("Splitter done - added " + added.length + " stem tracks: " + added.join(", ") + ". Your original clip was not changed.");
+          }).catch(function (err) {
+            done("Splitter: stems arrived but could not be added - " + (err && err.message ? err.message : err));
+          });
+        });
+      })
+      .catch(function (err) {
+        done("Splitter failed: " + (err && err.message ? err.message : err));
+      });
+  }).catch(function (err) {
+    done("Splitter failed: " + (err && err.message ? err.message : err));
+  });
+});
 </script>
 <script>
 "use strict";
