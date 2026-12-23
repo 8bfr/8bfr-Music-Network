@@ -244,10 +244,33 @@
     .pillTabs button { padding: 8px 12px; }
   }
 
-  #fxPresets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-  #fxPresets button { background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: bold; }
-  #fxPresets button.sel { background: #f5c542; color: #000; border-color: #f5c542; }
   #tunerReadout { font-family: "Courier New", monospace; font-size: 15px; font-weight: bold; color: #f5c542; min-width: 44px; }
+  .chipRow { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chipRow button { background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 999px; padding: 7px 12px; font-size: 12px; font-weight: bold; color: #fff; }
+  .chipRow button.sel { background: #f5c542; color: #000; border-color: #f5c542; }
+  #fxTabs { margin-bottom: 10px; }
+  .fxPresetRow { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #2c2c2e; padding: 4px 0; }
+  .fxPresetName { flex: 1; text-align: left; background: transparent; color: #fff; font-size: 15px; padding: 9px 2px; }
+  .fxStar { background: transparent; color: #98989f; font-size: 19px; padding: 6px 8px; }
+  .fxStar.on { color: #f5c542; }
+  .fxDel { background: transparent; color: #e8590c; font-size: 15px; padding: 6px 8px; }
+  .fxEmpty { font-size: 13px; color: #98989f; padding: 10px 0; }
+  .fxCreateBtn { width: 100%; margin-top: 10px; padding: 11px; background: #2c2c2e; border: 1px solid #3a3a3c; color: #fff; font-weight: bold; border-radius: 10px; }
+  .aiGenBtn { width: 100%; padding: 13px; background: #7b61ff; color: #fff; font-weight: bold; border-radius: 10px; margin-bottom: 12px; }
+  #fxKnobs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; }
+  .knobCell { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .knobCell label { width: 62px; flex: 0 0 62px; font-size: 13px; }
+  .knobCell input[type="range"] { flex: 1; min-width: 0; }
+  .knobCell .val { font-size: 12px; width: 30px; text-align: right; font-family: "Courier New", monospace; }
+  .fxUnitGroup h5 { font-size: 13px; color: #98989f; text-transform: uppercase; letter-spacing: 0.6px; margin: 14px 0 6px; }
+  .fxUnit { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 6px; border-bottom: 1px solid #2c2c2e; cursor: pointer; }
+  .fxUnitName { flex: 1; font-size: 15px; font-weight: bold; color: #fff; }
+  .fxUnitTag { font-size: 11px; color: #98989f; background: #2c2c2e; border-radius: 999px; padding: 3px 9px; }
+  .fxUnitState { font-size: 12px; font-weight: bold; color: #98989f; width: 32px; text-align: right; }
+  .fxUnit.on .fxUnitState { color: #f5c542; }
+  .fxUnit.grey { opacity: 0.45; }
+  .fxUnitNote { font-size: 12px; color: #98989f; padding: 2px 6px 6px; }
+  .fxUnitCtl { padding-left: 6px; }
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -378,36 +401,60 @@
   </div>
   <div class="pageBody">
     <div class="fxGroup">
-      <h4>Presets - tap one to set this track's sound</h4>
-      <div id="fxPresets">
-        <button data-fxp="clean">Clean</button>
-        <button data-fxp="studio">Studio Vocal</button>
-        <button data-fxp="warm">Warm</button>
-        <button data-fxp="bright">Bright</button>
-        <button data-fxp="bigroom">Big Room</button>
-        <button data-fxp="echorap">Echo Rap</button>
-      </div>
-      <div style="font-size:12px; color:#98989f;">Then fine-tune with the sliders below.</div>
+      <h4>Presets</h4>
+      <button id="btnAiFxOpen" class="aiGenBtn">Generate AI - describe a sound, get a preset</button>
+      <div id="fxTabs" class="chipRow"></div>
+      <div id="fxPresetList"></div>
+      <button id="btnFxCreate" class="fxCreateBtn">+ Create - save this track's sound as a preset</button>
     </div>
     <div class="fxGroup">
-      <h4>EQ</h4>
-      <div class="frow"><label>Low</label><input type="range" id="fxLow" min="-15" max="15" step="0.5" value="0"><span class="val" id="fxLowVal">0</span></div>
-      <div class="frow"><label>Mid</label><input type="range" id="fxMid" min="-15" max="15" step="0.5" value="0"><span class="val" id="fxMidVal">0</span></div>
-      <div class="frow"><label>High</label><input type="range" id="fxHigh" min="-15" max="15" step="0.5" value="0"><span class="val" id="fxHighVal">0</span></div>
+      <h4>One Knobs</h4>
+      <div id="fxKnobs"></div>
+    </div>
+    <div class="fxGroup">
+      <h4>EQ - Visual EQ</h4>
+      <canvas id="fxSpec" width="640" height="72" style="width:100%; height:72px; border-radius:8px; background:#141416; margin-bottom:10px;"></canvas>
+      <div class="chipRow" style="margin-bottom:10px;">
+        <button id="eqMode3">3-Band</button>
+        <button id="eqModeG">Graphic 7-Band</button>
+      </div>
+      <div id="fxEq3">
+        <div class="frow"><label>Low</label><input type="range" id="fxLow" min="-15" max="15" step="0.5" value="0"><span class="val" id="fxLowVal">0</span></div>
+        <div class="frow"><label>Mid</label><input type="range" id="fxMid" min="-15" max="15" step="0.5" value="0"><span class="val" id="fxMidVal">0</span></div>
+        <div class="frow"><label>High</label><input type="range" id="fxHigh" min="-15" max="15" step="0.5" value="0"><span class="val" id="fxHighVal">0</span></div>
+      </div>
+      <div id="fxGeq" style="display:none;"></div>
     </div>
     <div class="fxGroup">
       <h4>Compressor</h4>
       <div class="frow"><label>Amount</label><input type="range" id="fxComp" min="0" max="100" step="1" value="0"><span class="val" id="fxCompVal">0</span></div>
+      <div style="font-size:12px; color:#98989f;">Flavor (DIGI, BA-2A, FBK, Compander, GTR Squeeze) is picked in Add Effect below.</div>
+    </div>
+    <div class="fxGroup">
+      <h4>Limiter</h4>
+      <div class="frow"><label>Amount</label><input type="range" id="fxLimAmt" min="0" max="100" step="1" value="60"><span class="val" id="fxLimAmtVal">60</span></div>
+      <div style="font-size:12px; color:#98989f;">Pick Clean, Vintage or BL 1176 in Add Effect below.</div>
+    </div>
+    <div class="fxGroup">
+      <h4>Multi-Band Comp</h4>
+      <div class="frow"><label>Amount</label><input type="range" id="fxMbComp" min="0" max="100" step="1" value="0"><span class="val" id="fxMbCompVal">0</span></div>
     </div>
     <div class="fxGroup">
       <h4>Reverb</h4>
       <div class="frow"><label>Amount</label><input type="range" id="fxRev" min="0" max="100" step="1" value="0"><span class="val" id="fxRevVal">0</span></div>
+      <div style="font-size:12px; color:#98989f;">Flavor (Studio, Vocal Verb, Space Maker, Spring, Univerb, Room, Shimmer) is picked in Add Effect below.</div>
     </div>
     <div class="fxGroup">
       <h4>Delay</h4>
       <div class="frow"><label>Amount</label><input type="range" id="fxDel" min="0" max="100" step="1" value="0"><span class="val" id="fxDelVal">0</span></div>
       <div class="frow"><label>Time ms</label><input type="range" id="fxDelTime" min="30" max="900" step="10" value="280"><span class="val" id="fxDelTimeVal">280</span></div>
       <div class="frow"><label>Echo</label><input type="range" id="fxDelFb" min="0" max="70" step="1" value="30"><span class="val" id="fxDelFbVal">30</span></div>
+      <div class="frow" id="fxDelFiltRow" style="display:none;"><label>Filter</label><input type="range" id="fxDelFilt" min="0" max="100" step="1" value="50"><span class="val" id="fxDelFiltVal">50</span></div>
+      <div style="font-size:12px; color:#98989f;">Type (D-Delay, Filter Echo, Ping Pong) is picked in Add Effect below.</div>
+    </div>
+    <div class="fxGroup">
+      <h4>Add Effect</h4>
+      <div id="fxUnitList"></div>
     </div>
   </div>
 </div>
@@ -663,6 +710,24 @@
   </div>
 </div>
 
+<div class="sheetWrap" id="sheetAiFx">
+  <div class="sheet">
+    <h3>FX Preset Generator</h3>
+    <div style="font-size:13px; color:#98989f; margin-bottom:10px;">Describe the sound you want to get, and a preset will be built for the selected track.</div>
+    <textarea id="aiFxPrompt" maxlength="260" rows="3" placeholder="Make my vocals sound crisp, balanced, and ready for a big chorus" style="width:100%; background:#2c2c2e; color:#fff; border:1px solid #3a3a3c; border-radius:10px; padding:10px; font-size:14px;"></textarea>
+    <div style="text-align:right; font-size:12px; color:#98989f; margin:4px 0 10px;"><span id="aiFxCount">0/260</span></div>
+    <button id="btnAiFxGo" style="width:100%; padding:14px; background:#f5c542; color:#000; font-weight:bold;">Generate</button>
+    <div id="aiFxStatus" style="font-size:13px; color:#f5c542; margin-top:10px; min-height:18px;"></div>
+    <div id="aiFxSaveRow" style="display:none; margin-top:6px;">
+      <button id="btnAiFxSave" style="width:100%; padding:11px; background:#2c2c2e; color:#fff; border:1px solid #3a3a3c;">Save to My Presets</button>
+    </div>
+    <button class="sheetItem" id="aiFxClose" style="margin-top:10px;">
+      <span class="dot" style="background:#3a3a3c;">X</span>
+      <span><span class="st">Close</span></span>
+    </button>
+  </div>
+</div>
+
 <input type="file" id="fileInput" accept="audio/*" multiple style="display:none">
 <input type="file" id="loadInput" accept=".json,application/json" style="display:none">
 <script>
@@ -684,8 +749,88 @@ var snapOn = true;
 var undoStack = [], redoStack = [];
 
 function defaultFx() {
-  return { low: 0, mid: 0, high: 0, comp: 0, rev: 0, del: 0, delTime: 280, delFb: 30 };
+  return {
+    low: 0, mid: 0, high: 0, comp: 0, rev: 0, del: 0, delTime: 280, delFb: 30,
+    compType: "digi",
+    eqMode: "3band", geq: [0, 0, 0, 0, 0, 0, 0],
+    mbComp: 0,
+    limType: "", limAmt: 60,
+    revType: "studio",
+    delType: "d", delFilt: 50,
+    modType: "", modAmt: 50, modRate: 30,
+    distType: "", distAmt: 40,
+    satType: "", satAmt: 40,
+    ampType: "", ampAmt: 50,
+    gate: 0, deess: 0, enh: 0,
+    gater: 0, gaterRate: "8", pump: 0,
+    width: 0,
+    boostBass: 0, boostTreble: 0, boostPres: 0, boostWarm: 0,
+    okBright: 0, okBass: 0, okEcho: 0, okRoom: 0, okPunch: 0, okLevel: 0, okDirty: 0, okToasty: 0
+  };
 }
+function mergeFx(fx) {
+  var d = defaultFx(), out = {}, k;
+  for (k in d) out[k] = d[k];
+  if (fx) for (k in d) { if (fx[k] !== undefined && fx[k] !== null) out[k] = fx[k]; }
+  if (!Array.isArray(out.geq) || out.geq.length !== 7) out.geq = [0, 0, 0, 0, 0, 0, 0];
+  else out.geq = out.geq.slice(0, 7).map(function (v) { v = parseFloat(v); return isFinite(v) ? v : 0; });
+  return out;
+}
+/* ---- waveshaper curves (all monotone, output within -1..1) ---- */
+function shaperCurve(kind, amt) {
+  var n = 512, curve = new Float32Array(n);
+  var a = Math.max(0, Math.min(100, amt)) / 100, i, x, y, k, g, t, steps;
+  for (i = 0; i < n; i++) {
+    x = i / (n - 1) * 2 - 1;
+    if (kind === "soft") { k = 1 + a * 4; y = Math.tanh(k * x) / Math.tanh(k); }
+    else if (kind === "hard") { k = 2 + a * 14; y = Math.tanh(k * x) / Math.tanh(k); }
+    else if (kind === "sat") { k = 1.2 + a * 1.8; y = Math.tanh(k * x) / Math.tanh(k); }
+    else if (kind === "dirty") { k = 2 + a * 5; y = Math.tanh(k * x + 0.05) / Math.tanh(k + 0.05); }
+    else if (kind === "exciter") { k = 1.5 + a * 3; y = Math.tanh(k * x) / Math.tanh(k); }
+    else if (kind === "puff") { k = 3 + a * 9; y = Math.tanh(k * x) / Math.tanh(k); }
+    else if (kind === "fuzz") { g = 2 + a * 10; y = Math.max(-0.92, Math.min(0.92, x * g + 0.04)) / 0.92; }
+    else if (kind === "fuzzgate") { g = 2 + a * 8; t = 0.1 + a * 0.25; y = (x * g > t) ? (x * g - t) / (g - t) : (x * g < -t) ? (x * g + t) / (g - t) : 0; }
+    else if (kind === "crush") { steps = Math.max(3, Math.round(28 - a * 23)); y = Math.round(x * steps) / steps; }
+    else if (kind === "crush2") { steps = Math.max(2, Math.round(16 - a * 13)); y = Math.round(x * steps) / steps; }
+    else y = x;
+    curve[i] = Math.max(-1, Math.min(1, y));
+  }
+  return curve;
+}
+function gateCurve() {
+  var n = 256, curve = new Float32Array(n);
+  for (var i = 0; i < n; i++) { var x = i / (n - 1) * 2 - 1; curve[i] = x >= 0 ? 1 : -1; }
+  return curve;
+}
+function pumpCurve() {
+  var n = 256, curve = new Float32Array(n);
+  for (var i = 0; i < n; i++) { var x = i / (n - 1) * 2 - 1; curve[i] = -(1 - Math.pow(0.5 + 0.5 * x, 2)); }
+  return curve;
+}
+/* ---- reverb impulses per flavor ---- */
+var REV_FLAVORS = {
+  studio: { dur: 2.2, decay: 2.4 }, vocal: { dur: 3.4, decay: 2.0 }, space: { dur: 5.2, decay: 1.6 },
+  spring: { dur: 0.9, decay: 3.0 }, univerb: { dur: 2.8, decay: 2.2 }, room: { dur: 0.7, decay: 2.8 },
+  shimmer: { dur: 4.6, decay: 1.8 }
+};
+var impulseCache = {};
+function impulseFor(ctx, type) {
+  var f = REV_FLAVORS[type] || REV_FLAVORS.studio;
+  var c = impulseCache[type];
+  if (c && c.ctx === ctx) return c.buf;
+  var rate = ctx.sampleRate, len = Math.max(1, Math.floor(rate * f.dur)), buf = ctx.createBuffer(2, len, rate);
+  for (var ch = 0; ch < 2; ch++) {
+    var d = buf.getChannelData(ch);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, f.decay);
+  }
+  impulseCache[type] = { ctx: ctx, buf: buf };
+  return buf;
+}
+/* ---- small node helpers ---- */
+function gn(ctx) { return ctx.createGain(); }
+function bf(ctx, type, freq, q) { var f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; if (q !== undefined) f.Q.value = q; return f; }
+function dcNode(ctx) { return ctx.createDynamicsCompressor(); }
+function lfoStart(ctx, freq) { var o = ctx.createOscillator(); o.frequency.value = freq; o.start(); return o; }
 var TRACK_COLORS = ["#7b61ff", "#2f9e44", "#e8590c", "#1971c2", "#c2255c", "#0ca678", "#f08c00", "#7048e8", "#a61e4d", "#2b8a3e"];
 function newTrack(name, colorIdx) {
   var ci = (typeof colorIdx === "number") ? colorIdx : (project ? project.tracks.length : 0);
@@ -802,39 +947,345 @@ function makeImpulse(dur, decay) {
   }
   return buf;
 }
-function buildChain(track) {
-  var input = AC.createGain();
-  var low = AC.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 200;
-  var mid = AC.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1000; mid.Q.value = 0.8;
-  var high = AC.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 4000;
-  var comp = AC.createDynamicsCompressor();
-  var g = AC.createGain();
-  var pan = AC.createStereoPanner ? AC.createStereoPanner() : null;
-  var analyser = AC.createAnalyser(); analyser.fftSize = 128;
-  var revSend = AC.createGain(); var delSend = AC.createGain();
-  input.connect(low); low.connect(mid); mid.connect(high); high.connect(comp); comp.connect(g);
-  if (pan) { g.connect(pan); pan.connect(analyser); } else { g.connect(analyser); }
-  analyser.connect(masterIn);
-  comp.connect(revSend); revSend.connect(reverbBus);
-  comp.connect(delSend); delSend.connect(delayBus);
-  var chain = { input: input, low: low, mid: mid, high: high, comp: comp, gain: g, pan: pan, analyser: analyser, revSend: revSend, delSend: delSend };
-  applyFxToChain(track, chain);
-  return chain;
+function buildChainFor(ctx, track, dest) {
+  track.fx = mergeFx(track.fx);
+  var c = { ctx: ctx };
+  c.input = gn(ctx);
+  c.preAn = ctx.createAnalyser(); c.preAn.fftSize = 2048;
+  c.input.connect(c.preAn);
+  c.gateGain = gn(ctx);
+  c.okLow = bf(ctx, "lowshelf", 200); c.okHigh = bf(ctx, "highshelf", 4000);
+  c.bstBass = bf(ctx, "lowshelf", 120); c.bstTreble = bf(ctx, "highshelf", 6000);
+  c.bstPres = bf(ctx, "peaking", 2800, 0.8); c.bstWarm = bf(ctx, "peaking", 300, 0.8);
+  c.low = bf(ctx, "lowshelf", 200);
+  c.mid = bf(ctx, "peaking", 1000, 0.8);
+  c.high = bf(ctx, "highshelf", 4000);
+  c.geq = [];
+  var gf = [100, 250, 500, 1000, 2000, 4000, 8000], gi;
+  for (gi = 0; gi < 7; gi++) c.geq.push(bf(ctx, "peaking", gf[gi], 1.1));
+  /* multi-band comp section (dry/band crossfade by gains) */
+  c.mbIn = gn(ctx); c.mbDry = gn(ctx); c.mbOut = gn(ctx);
+  c.mbLp = bf(ctx, "lowpass", 250); c.mbBp = bf(ctx, "bandpass", 1000, 0.35); c.mbHp = bf(ctx, "highpass", 4000);
+  c.mbCLo = dcNode(ctx); c.mbCMid = dcNode(ctx); c.mbCHi = dcNode(ctx);
+  c.mbGLo = gn(ctx); c.mbGMid = gn(ctx); c.mbGHi = gn(ctx);
+  c.mbIn.connect(c.mbDry); c.mbDry.connect(c.mbOut);
+  c.mbIn.connect(c.mbLp); c.mbLp.connect(c.mbCLo); c.mbCLo.connect(c.mbGLo); c.mbGLo.connect(c.mbOut);
+  c.mbIn.connect(c.mbBp); c.mbBp.connect(c.mbCMid); c.mbCMid.connect(c.mbGMid); c.mbGMid.connect(c.mbOut);
+  c.mbIn.connect(c.mbHp); c.mbHp.connect(c.mbCHi); c.mbCHi.connect(c.mbGHi); c.mbGHi.connect(c.mbOut);
+  c.comp = dcNode(ctx); c.levComp = dcNode(ctx); c.limComp = dcNode(ctx); c.limMakeup = gn(ctx);
+  /* distortion insert (dry/wet) */
+  c.distIn = gn(ctx); c.distDry = gn(ctx); c.distOut = gn(ctx);
+  c.distShaper = ctx.createWaveShaper(); c.distShaper.oversample = "2x";
+  c.distMid = bf(ctx, "peaking", 500, 0.7); c.distTone = bf(ctx, "lowpass", 8000); c.distWet = gn(ctx);
+  c.distIn.connect(c.distDry); c.distDry.connect(c.distOut);
+  c.distIn.connect(c.distShaper); c.distShaper.connect(c.distMid); c.distMid.connect(c.distTone); c.distTone.connect(c.distWet); c.distWet.connect(c.distOut);
+  /* saturation insert (dry/wet) */
+  c.satIn = gn(ctx); c.satDry = gn(ctx); c.satOut = gn(ctx);
+  c.satHp = bf(ctx, "highpass", 10); c.satShaper = ctx.createWaveShaper(); c.satShaper.oversample = "2x";
+  c.satLp = bf(ctx, "lowpass", 16000); c.satWet = gn(ctx);
+  c.satIn.connect(c.satDry); c.satDry.connect(c.satOut);
+  c.satIn.connect(c.satHp); c.satHp.connect(c.satShaper); c.satShaper.connect(c.satLp); c.satLp.connect(c.satWet); c.satWet.connect(c.satOut);
+  /* amp insert (dry/wet) */
+  c.ampIn = gn(ctx); c.ampDry = gn(ctx); c.ampOut = gn(ctx);
+  c.ampShaper = ctx.createWaveShaper(); c.ampShaper.oversample = "2x";
+  c.ampPres = bf(ctx, "peaking", 3000, 0.8); c.ampTone = bf(ctx, "lowpass", 3800); c.ampWet = gn(ctx);
+  c.ampIn.connect(c.ampDry); c.ampDry.connect(c.ampOut);
+  c.ampIn.connect(c.ampShaper); c.ampShaper.connect(c.ampPres); c.ampPres.connect(c.ampTone); c.ampTone.connect(c.ampWet); c.ampWet.connect(c.ampOut);
+  /* modulation insert: parallel delay / phaser / filter paths + gain/pan LFOs */
+  c.modIn = gn(ctx); c.modDry = gn(ctx); c.modOut = gn(ctx);
+  c.modIn.connect(c.modDry); c.modDry.connect(c.modOut);
+  c.modDelay = ctx.createDelay(0.2); c.modDelay.delayTime.value = 0.012;
+  c.modDelayFb = gn(ctx); c.modDelayWet = gn(ctx);
+  c.modIn.connect(c.modDelay); c.modDelay.connect(c.modDelayFb); c.modDelayFb.connect(c.modDelay);
+  c.modDelay.connect(c.modDelayWet); c.modDelayWet.connect(c.modOut);
+  c.lfoDelay = lfoStart(ctx, 0.5); c.lfoDelayDepth = gn(ctx); c.lfoDelayDepth.gain.value = 0;
+  c.lfoDelay.connect(c.lfoDelayDepth); c.lfoDelayDepth.connect(c.modDelay.delayTime);
+  c.ap = [];
+  var apPrev = c.modIn, ai;
+  for (ai = 0; ai < 4; ai++) { var apf = bf(ctx, "allpass", 600, 0.8); apPrev.connect(apf); apPrev = apf; c.ap.push(apf); }
+  c.modPhaserWet = gn(ctx); apPrev.connect(c.modPhaserWet); c.modPhaserWet.connect(c.modOut);
+  c.lfoPhaser = lfoStart(ctx, 0.4); c.lfoPhaserDepth = gn(ctx); c.lfoPhaserDepth.gain.value = 0;
+  c.lfoPhaser.connect(c.lfoPhaserDepth);
+  c.ap.forEach(function (f) { c.lfoPhaserDepth.connect(f.frequency); });
+  c.modFilt = bf(ctx, "lowpass", 16000, 1); c.modFiltWet = gn(ctx);
+  c.modIn.connect(c.modFilt); c.modFilt.connect(c.modFiltWet); c.modFiltWet.connect(c.modOut);
+  c.lfoFilt = lfoStart(ctx, 0.3); c.lfoFiltDepth = gn(ctx); c.lfoFiltDepth.gain.value = 0;
+  c.lfoFilt.connect(c.lfoFiltDepth); c.lfoFiltDepth.connect(c.modFilt.frequency);
+  c.lfoTrem = lfoStart(ctx, 5); c.lfoTremDepth = gn(ctx); c.lfoTremDepth.gain.value = 0;
+  c.lfoTrem.connect(c.lfoTremDepth); c.lfoTremDepth.connect(c.modOut.gain);
+  c.gateLfo = lfoStart(ctx, 2); c.gateShaper = ctx.createWaveShaper(); c.gateShaper.curve = gateCurve();
+  c.gateDepth = gn(ctx); c.gateDepth.gain.value = 0;
+  c.gateLfo.connect(c.gateShaper); c.gateShaper.connect(c.gateDepth); c.gateDepth.connect(c.modOut.gain);
+  c.pumpLfo = lfoStart(ctx, 1.5); c.pumpShaper = ctx.createWaveShaper(); c.pumpShaper.curve = pumpCurve();
+  c.pumpDepth = gn(ctx); c.pumpDepth.gain.value = 0;
+  c.pumpLfo.connect(c.pumpShaper); c.pumpShaper.connect(c.pumpDepth); c.pumpDepth.connect(c.modOut.gain);
+  c.modPan = ctx.createStereoPanner ? ctx.createStereoPanner() : gn(ctx);
+  c.lfoPan = lfoStart(ctx, 0.3); c.lfoPanDepth = gn(ctx); c.lfoPanDepth.gain.value = 0;
+  if (c.modPan.pan) { c.lfoPan.connect(c.lfoPanDepth); c.lfoPanDepth.connect(c.modPan.pan); }
+  c.deess = bf(ctx, "peaking", 6200, 1.1);
+  c.enh = bf(ctx, "peaking", 3400, 0.9);
+  /* stereo width (mid/side gains) with passthrough fallback */
+  c.widthIn = gn(ctx); c.widthOut = gn(ctx);
+  try {
+    c.wSplit = ctx.createChannelSplitter(2); c.wMerge = ctx.createChannelMerger(2);
+    c.wLL = gn(ctx); c.wLR = gn(ctx); c.wRL = gn(ctx); c.wRR = gn(ctx);
+    c.widthIn.connect(c.wSplit);
+    c.wSplit.connect(c.wLL, 0); c.wSplit.connect(c.wLR, 1);
+    c.wSplit.connect(c.wRL, 0); c.wSplit.connect(c.wRR, 1);
+    c.wLL.connect(c.wMerge, 0, 0); c.wLR.connect(c.wMerge, 0, 0);
+    c.wRL.connect(c.wMerge, 0, 1); c.wRR.connect(c.wMerge, 0, 1);
+    c.wMerge.connect(c.widthOut);
+  } catch (e) { c.widthIn.connect(c.widthOut); }
+  c.gain = gn(ctx);
+  c.pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  c.analyser = ctx.createAnalyser(); c.analyser.fftSize = 1024;
+  /* main series */
+  c.input.connect(c.gateGain); c.gateGain.connect(c.okLow); c.okLow.connect(c.okHigh);
+  c.okHigh.connect(c.bstBass); c.bstBass.connect(c.bstTreble); c.bstTreble.connect(c.bstPres);
+  c.bstPres.connect(c.bstWarm); c.bstWarm.connect(c.low);
+  c.low.connect(c.mid); c.mid.connect(c.high);
+  var prev = c.high;
+  c.geq.forEach(function (f) { prev.connect(f); prev = f; });
+  prev.connect(c.mbIn); c.mbOut.connect(c.comp);
+  c.comp.connect(c.levComp); c.levComp.connect(c.limComp); c.limComp.connect(c.limMakeup);
+  c.limMakeup.connect(c.distIn); c.distOut.connect(c.satIn); c.satOut.connect(c.ampIn);
+  c.ampOut.connect(c.modIn); c.modOut.connect(c.modPan); c.modPan.connect(c.deess);
+  c.deess.connect(c.enh); c.enh.connect(c.widthIn); c.widthOut.connect(c.gain);
+  if (c.pan) { c.gain.connect(c.pan); c.pan.connect(c.analyser); } else { c.gain.connect(c.analyser); }
+  c.analyser.connect(dest);
+  /* reverb send (tapped at comp output, per-track convolver with flavor impulse) */
+  c.revSend = gn(ctx); c.comp.connect(c.revSend);
+  c.revPre = gn(ctx); c.revSend.connect(c.revPre);
+  c.revDirect = gn(ctx);
+  c.revMod = ctx.createDelay(0.1); c.revMod.delayTime.value = 0.011;
+  c.revModWet = gn(ctx);
+  c.lfoRev = lfoStart(ctx, 0.6); c.lfoRevDepth = gn(ctx); c.lfoRevDepth.gain.value = 0;
+  c.lfoRev.connect(c.lfoRevDepth); c.lfoRevDepth.connect(c.revMod.delayTime);
+  c.revConv = ctx.createConvolver();
+  c.revPre.connect(c.revDirect); c.revDirect.connect(c.revConv);
+  c.revPre.connect(c.revMod); c.revMod.connect(c.revModWet); c.revModWet.connect(c.revConv);
+  c.revOut = gn(ctx); c.revConv.connect(c.revOut); c.revOut.connect(dest);
+  /* delay send (per-track rig: D-Delay / Filter Echo / Ping Pong) */
+  c.delSend = gn(ctx); c.comp.connect(c.delSend);
+  c.dly = ctx.createDelay(2); c.dlyFb = gn(ctx); c.dlyFilt = bf(ctx, "lowpass", 16000); c.delWet = gn(ctx);
+  c.delSend.connect(c.dly); c.dly.connect(c.dlyFilt); c.dlyFilt.connect(c.dlyFb); c.dlyFb.connect(c.dly);
+  c.dly.connect(c.delWet); c.delWet.connect(dest);
+  c.ppL = ctx.createDelay(2); c.ppR = ctx.createDelay(2);
+  c.ppFb1 = gn(ctx); c.ppFb2 = gn(ctx); c.ppWetL = gn(ctx); c.ppWetR = gn(ctx);
+  c.ppPanL = ctx.createStereoPanner ? ctx.createStereoPanner() : gn(ctx);
+  c.ppPanR = ctx.createStereoPanner ? ctx.createStereoPanner() : gn(ctx);
+  if (c.ppPanL.pan) { c.ppPanL.pan.value = -0.75; c.ppPanR.pan.value = 0.75; }
+  c.delSend.connect(c.ppL);
+  c.ppL.connect(c.ppFb1); c.ppFb1.connect(c.ppR);
+  c.ppR.connect(c.ppFb2); c.ppFb2.connect(c.ppL);
+  c.ppL.connect(c.ppWetL); c.ppWetL.connect(c.ppPanL); c.ppPanL.connect(dest);
+  c.ppR.connect(c.ppWetR); c.ppWetR.connect(c.ppPanR); c.ppPanR.connect(dest);
+  applyFxToChain(track, c);
+  return c;
 }
-function applyFxToChain(track, chain) {
-  if (!chain) return;
-  var fx = track.fx;
-  chain.low.gain.value = fx.low;
-  chain.mid.gain.value = fx.mid;
-  chain.high.gain.value = fx.high;
-  var c = fx.comp / 100;
-  chain.comp.threshold.value = -6 - c * 30;
-  chain.comp.ratio.value = 1 + c * 11;
-  chain.comp.attack.value = 0.004; chain.comp.release.value = 0.18;
-  chain.gain.gain.value = track.mute ? 0 : track.gain;
-  if (chain.pan) chain.pan.pan.value = track.pan;
-  chain.revSend.gain.value = (fx.rev / 100) * 0.9;
-  chain.delSend.gain.value = (fx.del / 100) * 0.8;
+function buildChain(track) { return buildChainFor(AC, track, masterIn); }
+function disconnectChain(ch) {
+  if (!ch) return;
+  [ch.input, ch.analyser, ch.revOut, ch.delWet, ch.ppPanL, ch.ppPanR, ch.revSend, ch.delSend].forEach(function (n) {
+    try { if (n) n.disconnect(); } catch (e) {}
+  });
+}
+var COMP_TYPES = {
+  digi: { th: -6, ratio: 11, atk: 0.004, rel: 0.18, knee: 12 },
+  opto: { th: -8, ratio: 5, atk: 0.06, rel: 0.45, knee: 24 },
+  fbk: { th: -7, ratio: 7, atk: 0.012, rel: 0.28, knee: 18 },
+  compander: { th: -7, ratio: 6, atk: 0.01, rel: 0.3, knee: 18 },
+  gtr: { th: -6, ratio: 8, atk: 0.006, rel: 0.22, knee: 14 }
+};
+var DIST_DEF = {
+  driver: { curve: "soft", tone: 6500, mid: 0 }, valve: { curve: "hard", tone: 5200, mid: 2 },
+  delta: { curve: "hard", tone: 7000, mid: 0 }, buzz: { curve: "fuzz", tone: 6000, mid: 0 },
+  fuzzscr: { curve: "fuzzgate", tone: 5500, mid: 0 }, puff: { curve: "puff", tone: 5800, mid: 0 },
+  distpp: { curve: "hard", tone: 4200, mid: -2 }, mouse: { curve: "fuzz", tone: 2800, mid: 0 },
+  metal: { curve: "hard", tone: 4800, mid: -9 }, crush: { curve: "crush", tone: 9000, mid: 0 },
+  bandit: { curve: "crush2", tone: 7000, mid: 0 }
+};
+var SAT_DEF = {
+  tape: { curve: "sat", hp: 10, lp: 6500 }, exciter: { curve: "exciter", hp: 3200, lp: 16000 },
+  toasty: { curve: "soft", hp: 10, lp: 11000 }, dirty: { curve: "dirty", hp: 10, lp: 9000 }
+};
+var AMP_DEF = {
+  guitar: { curve: "hard", tone: 3400, pres: 1, drive: 45 }, cab: { curve: "linear", tone: 3200, pres: 0, drive: 0 },
+  multipro: { curve: "hard", tone: 4200, pres: 3, drive: 70 }, multicab: { curve: "linear", tone: 3900, pres: 3, drive: 0 }
+};
+var MOD_DEF = {
+  chorus: { path: "delay", base: 0.012, depth: 0.0035, rate: 0.9, fb: 0.15, mix: 0.45 },
+  ensemble: { path: "delay", base: 0.014, depth: 0.0045, rate: 0.6, fb: 0.2, mix: 0.5 },
+  dimension: { path: "delay", base: 0.016, depth: 0.002, rate: 0.35, fb: 0.1, mix: 0.35 },
+  doubler: { path: "delay", base: 0.018, depth: 0.0006, rate: 0.15, fb: 0, mix: 0.5 },
+  rotary: { path: "delay", base: 0.006, depth: 0.0028, rate: 5.5, fb: 0.25, mix: 0.5 },
+  phase45: { path: "phaser", rate: 0.5, mix: 0.5, fbase: 500, fdepth: 350 },
+  phase72: { path: "phaser", rate: 0.8, mix: 0.5, fbase: 700, fdepth: 500 },
+  vibe: { path: "phaser", rate: 1.6, mix: 0.55, fbase: 450, fdepth: 380 },
+  autofilt: { path: "filter", ftype: "lowpass", rate: 0.4, mix: 1, fbase: 1200, fdepth: 900, q: 0.8 },
+  autowah: { path: "filter", ftype: "bandpass", rate: 0.9, mix: 1, fbase: 800, fdepth: 550, q: 4 },
+  trem: { path: "trem" }, autopan: { path: "pan" }
+};
+function applyFxToChain(track, c) {
+  if (!c) return;
+  var fx = mergeFx(track.fx); track.fx = fx;
+  /* one-knob shelves */
+  c.okLow.gain.value = fx.okBass * 0.12;
+  c.okHigh.gain.value = fx.okBright * 0.12;
+  /* boosters (mobile-style one-slider units) */
+  c.bstBass.gain.value = fx.boostBass * 0.15;
+  c.bstTreble.gain.value = fx.boostTreble * 0.15;
+  c.bstPres.gain.value = fx.boostPres * 0.12;
+  c.bstWarm.gain.value = fx.boostWarm * 0.12;
+  /* EQ: 3-band or graphic (the inactive set is zeroed, both are stored) */
+  var graph = fx.eqMode === "graphic";
+  c.low.gain.value = graph ? 0 : fx.low;
+  c.mid.gain.value = graph ? 0 : fx.mid;
+  c.high.gain.value = graph ? 0 : fx.high;
+  c.geq.forEach(function (f, i) { f.gain.value = graph ? fx.geq[i] : 0; });
+  /* multi-band comp */
+  var mb = fx.mbComp;
+  if (mb > 0) {
+    c.mbDry.gain.value = 0; c.mbGLo.gain.value = 1; c.mbGMid.gain.value = 1; c.mbGHi.gain.value = 1;
+    [[c.mbCLo, 0.012, 0.25], [c.mbCMid, 0.006, 0.22], [c.mbCHi, 0.003, 0.18]].forEach(function (pr) {
+      pr[0].threshold.value = -10 - mb * 0.22; pr[0].ratio.value = 1 + (mb / 100) * 5;
+      pr[0].attack.value = pr[1]; pr[0].release.value = pr[2]; pr[0].knee.value = 14;
+    });
+  } else { c.mbDry.gain.value = 1; c.mbGLo.gain.value = 0; c.mbGMid.gain.value = 0; c.mbGHi.gain.value = 0; }
+  /* compressor flavor (Punchy one-knob pushes the amount up) */
+  var ct = COMP_TYPES[fx.compType] || COMP_TYPES.digi;
+  var compEff = fx.comp + (100 - fx.comp) * (fx.okPunch / 100) * 0.7;
+  var ca = compEff / 100;
+  c.comp.threshold.value = ct.th - ca * 24;
+  c.comp.ratio.value = 1 + ca * ct.ratio;
+  c.comp.attack.value = ct.atk; c.comp.release.value = ct.rel; c.comp.knee.value = ct.knee;
+  /* leveller one-knob */
+  if (fx.okLevel > 0) {
+    c.levComp.threshold.value = -8 - (fx.okLevel / 100) * 14;
+    c.levComp.ratio.value = 1 + (fx.okLevel / 100) * 3;
+    c.levComp.attack.value = 0.02; c.levComp.release.value = 0.3; c.levComp.knee.value = 18;
+  } else { c.levComp.threshold.value = 0; c.levComp.ratio.value = 1; }
+  /* limiter */
+  if (fx.limType) {
+    var lt = fx.limType === "clean" ? { th: -3, ratio: 20, atk: 0.001, rel: 0.12 }
+      : fx.limType === "vintage" ? { th: -5, ratio: 12, atk: 0.008, rel: 0.35 }
+      : { th: -4, ratio: 16, atk: 0.0004, rel: 0.09 };
+    c.limComp.threshold.value = lt.th - (fx.limAmt / 100) * 4;
+    c.limComp.ratio.value = lt.ratio; c.limComp.attack.value = lt.atk; c.limComp.release.value = lt.rel; c.limComp.knee.value = 2;
+    c.limMakeup.gain.value = 1 + (fx.limAmt / 100) * 0.45;
+  } else { c.limComp.threshold.value = 0; c.limComp.ratio.value = 1; c.limMakeup.gain.value = 1; }
+  /* distortion */
+  var dd = DIST_DEF[fx.distType];
+  if (dd) {
+    var dkey = fx.distType + ":" + fx.distAmt;
+    if (c._distKey !== dkey) { c.distShaper.curve = shaperCurve(dd.curve, fx.distAmt); c._distKey = dkey; }
+    c.distTone.frequency.value = dd.tone; c.distMid.gain.value = dd.mid;
+    var dwet = 0.25 + (fx.distAmt / 100) * 0.75;
+    c.distWet.gain.value = dwet / (1 + (fx.distAmt / 100) * 0.5); c.distDry.gain.value = 1 - dwet * 0.35;
+  } else { c.distWet.gain.value = 0; c.distDry.gain.value = 1; }
+  /* saturation (own unit wins; else Dirty / Toasty one-knobs feed it) */
+  var satType = fx.satType, satAmt = fx.satAmt;
+  if (!satType && fx.okDirty > 0) { satType = "dirty"; satAmt = fx.okDirty; }
+  else if (!satType && fx.okToasty > 0) { satType = "toasty"; satAmt = fx.okToasty; }
+  var sd = SAT_DEF[satType];
+  if (sd) {
+    var skey = satType + ":" + satAmt;
+    if (c._satKey !== skey) { c.satShaper.curve = shaperCurve(sd.curve, satAmt); c._satKey = skey; }
+    c.satHp.frequency.value = sd.hp; c.satLp.frequency.value = sd.lp;
+    var swet = (satAmt / 100) * 0.85;
+    c.satWet.gain.value = swet; c.satDry.gain.value = 1 - swet * 0.3;
+  } else { c.satWet.gain.value = 0; c.satDry.gain.value = 1; }
+  /* amp */
+  var ad = AMP_DEF[fx.ampType];
+  if (ad) {
+    var camt = ad.drive ? Math.round(ad.drive * (fx.ampAmt / 50)) : 0;
+    var akey = fx.ampType + ":" + camt;
+    if (c._ampKey !== akey) { c.ampShaper.curve = shaperCurve(ad.curve, camt); c._ampKey = akey; }
+    c.ampTone.frequency.value = ad.tone; c.ampPres.gain.value = ad.pres;
+    var awet = ad.drive ? 0.3 + 0.7 * (fx.ampAmt / 100) : fx.ampAmt / 100;
+    c.ampWet.gain.value = awet; c.ampDry.gain.value = ad.drive ? 1 - awet * 0.4 : 1 - awet;
+  } else { c.ampWet.gain.value = 0; c.ampDry.gain.value = 1; }
+  /* modulation */
+  var md = MOD_DEF[fx.modType];
+  var amtF = fx.modAmt / 50, rateF = 0.25 + (fx.modRate / 100) * 2.25;
+  var tremDepth = 0;
+  c.modDelayWet.gain.value = 0; c.modPhaserWet.gain.value = 0; c.modFiltWet.gain.value = 0;
+  c.lfoDelayDepth.gain.value = 0; c.lfoPhaserDepth.gain.value = 0; c.lfoFiltDepth.gain.value = 0;
+  c.lfoPanDepth.gain.value = 0; c.modDelayFb.gain.value = 0;
+  c.modDry.gain.value = 1;
+  if (md) {
+    var mix = Math.max(0, Math.min(1, md.mix * amtF));
+    if (md.path === "delay") {
+      c.modDelay.delayTime.value = md.base;
+      c.lfoDelay.frequency.value = md.rate * rateF;
+      c.lfoDelayDepth.gain.value = md.depth;
+      c.modDelayFb.gain.value = md.fb;
+      c.modDelayWet.gain.value = mix; c.modDry.gain.value = 1 - mix * 0.45;
+      if (fx.modType === "rotary") tremDepth += 0.3 * (fx.modAmt / 100);
+    } else if (md.path === "phaser") {
+      c.ap.forEach(function (f) { f.frequency.value = md.fbase; });
+      c.lfoPhaser.frequency.value = md.rate * rateF;
+      c.lfoPhaserDepth.gain.value = md.fdepth;
+      c.modPhaserWet.gain.value = mix; c.modDry.gain.value = 1 - mix * 0.5;
+    } else if (md.path === "filter") {
+      c.modFilt.type = md.ftype; c.modFilt.frequency.value = md.fbase; c.modFilt.Q.value = md.q;
+      c.lfoFilt.frequency.value = md.rate * rateF;
+      c.lfoFiltDepth.gain.value = md.fdepth;
+      c.modFiltWet.gain.value = mix; c.modDry.gain.value = 1 - mix;
+    } else if (md.path === "trem") {
+      tremDepth = (fx.modAmt / 100) * 0.85;
+      c.lfoTrem.frequency.value = 5 * rateF;
+    } else if (md.path === "pan") {
+      c.lfoPan.frequency.value = 0.1 + (fx.modRate / 100) * 2.9;
+      c.lfoPanDepth.gain.value = (fx.modAmt / 100) * 0.9;
+    }
+  }
+  if (fx.modType !== "trem" && fx.modType !== "rotary") c.lfoTremDepth.gain.value = tremDepth / 2;
+  else c.lfoTremDepth.gain.value = tremDepth / 2;
+  if (fx.modType === "trem" || fx.modType === "rotary") { /* rate already set */ }
+  /* gater + pumper (BPM synced) */
+  var bpm = (typeof project !== "undefined" && project && project.bpm) ? project.bpm : 90;
+  var gaterDepth = fx.gater > 0 ? (fx.gater / 100) * 0.95 : 0;
+  var stepsPerBeat = fx.gaterRate === "4" ? 1 : fx.gaterRate === "16" ? 4 : 2;
+  c.gateLfo.frequency.value = (bpm / 60) * stepsPerBeat;
+  c.gateDepth.gain.value = gaterDepth / 2;
+  c.pumpLfo.frequency.value = bpm / 60;
+  c.pumpDepth.gain.value = (fx.pump / 100) * 0.7;
+  c.modOut.gain.value = Math.max(0.05, 1 - tremDepth / 2 - gaterDepth / 2);
+  /* deesser node is driven live by the polish driver; enhancer is static */
+  c.enh.gain.value = (fx.enh / 100) * 6;
+  if (fx.gate <= 0 && fx.compType !== "compander") c.gateGain.gain.value = 1;
+  /* stereo width */
+  if (c.wLL) {
+    var w = fx.width / 100;
+    c.wLL.gain.value = 1 + 0.5 * w; c.wLR.gain.value = -0.5 * w;
+    c.wRL.gain.value = -0.5 * w; c.wRR.gain.value = 1 + 0.5 * w;
+  }
+  /* track gain / pan */
+  c.gain.gain.value = track.mute ? 0 : track.gain;
+  if (c.pan) c.pan.pan.value = track.pan;
+  /* reverb send */
+  var revEff = Math.max(fx.rev, fx.okRoom);
+  c.revSend.gain.value = (revEff / 100) * 0.9;
+  c.revConv.buffer = impulseFor(c.ctx, fx.revType);
+  if (fx.revType === "spring") { c.revDirect.gain.value = 0.35; c.revModWet.gain.value = 0.65; c.lfoRev.frequency.value = 5.5; c.lfoRevDepth.gain.value = 0.0016; }
+  else if (fx.revType === "shimmer") { c.revDirect.gain.value = 0.45; c.revModWet.gain.value = 0.55; c.lfoRev.frequency.value = 0.7; c.lfoRevDepth.gain.value = 0.0028; }
+  else { c.revDirect.gain.value = 1; c.revModWet.gain.value = 0; c.lfoRevDepth.gain.value = 0; }
+  c.revOut.gain.value = 0.9;
+  /* delay send */
+  var delEff = Math.max(fx.del, fx.okEcho);
+  c.delSend.gain.value = (delEff / 100) * 0.8;
+  c.dly.delayTime.value = fx.delTime / 1000;
+  c.ppL.delayTime.value = fx.delTime / 1000; c.ppR.delayTime.value = fx.delTime / 1000;
+  if (fx.delType === "pingpong") {
+    c.delWet.gain.value = 0; c.dlyFb.gain.value = 0;
+    c.ppWetL.gain.value = 0.9; c.ppWetR.gain.value = 0.9;
+    c.ppFb1.gain.value = fx.delFb / 100; c.ppFb2.gain.value = fx.delFb / 100;
+  } else {
+    c.delWet.gain.value = 1; c.dlyFb.gain.value = fx.delFb / 100;
+    c.ppWetL.gain.value = 0; c.ppWetR.gain.value = 0; c.ppFb1.gain.value = 0; c.ppFb2.gain.value = 0;
+    c.dlyFilt.frequency.value = fx.delType === "filter" ? 300 * Math.pow(30, fx.delFilt / 100) : 16000;
+  }
 }
 function applyMasterSettings() {
   if (!AC) return;
@@ -851,7 +1302,7 @@ function rebuildAllChains() {
   if (!AC) return;
   Object.keys(chains).forEach(function (id) {
     var ch = chains[id];
-    try { ch.input.disconnect(); ch.analyser.disconnect(); ch.revSend.disconnect(); ch.delSend.disconnect(); } catch (e) {}
+    disconnectChain(ch);
   });
   chains = {};
   project.tracks.forEach(function (t) { chains[t.id] = buildChain(t); });
@@ -1361,28 +1812,256 @@ document.getElementById("timelineWrap").addEventListener("scroll", function () {
 "use strict";
 /* ============================== PANELS ============================== */
 function selTrack() { return selTrackId ? trackById(selTrackId) : null; }
+var fxTab = "recommended";
+function fxApplyLive(t) { if (AC && chains[t.id]) applyFxToChain(t, chains[t.id]); }
 function syncFxPanel() {
   var t = selTrack();
   document.getElementById("fxTitle").textContent = t ? ("Track FX - " + t.name) : "Track FX - none selected";
   if (!t) return;
-  var fx = t.fx, map = { fxLow: "low", fxMid: "mid", fxHigh: "high", fxComp: "comp", fxRev: "rev", fxDel: "del", fxDelTime: "delTime", fxDelFb: "delFb" };
+  t.fx = mergeFx(t.fx);
+  var fx = t.fx;
+  var map = { fxLow: "low", fxMid: "mid", fxHigh: "high", fxComp: "comp", fxRev: "rev", fxDel: "del", fxDelTime: "delTime", fxDelFb: "delFb", fxLimAmt: "limAmt", fxMbComp: "mbComp", fxDelFilt: "delFilt" };
   Object.keys(map).forEach(function (id) {
-    document.getElementById(id).value = fx[map[id]];
-    document.getElementById(id + "Val").textContent = fx[map[id]];
+    var el = document.getElementById(id); if (!el) return;
+    el.value = fx[map[id]];
+    var v = document.getElementById(id + "Val"); if (v) v.textContent = fx[map[id]];
   });
+  renderFxDynamic();
 }
-["fxLow", "fxMid", "fxHigh", "fxComp", "fxRev", "fxDel", "fxDelTime", "fxDelFb"].forEach(function (id) {
-  document.getElementById(id).addEventListener("input", function () {
+["fxLow", "fxMid", "fxHigh", "fxComp", "fxRev", "fxDel", "fxDelTime", "fxDelFb", "fxLimAmt", "fxMbComp", "fxDelFilt"].forEach(function (id) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener("input", function () {
     var t = selTrack(); if (!t) return;
-    var map = { fxLow: "low", fxMid: "mid", fxHigh: "high", fxComp: "comp", fxRev: "rev", fxDel: "del", fxDelTime: "delTime", fxDelFb: "delFb" };
+    var map = { fxLow: "low", fxMid: "mid", fxHigh: "high", fxComp: "comp", fxRev: "rev", fxDel: "del", fxDelTime: "delTime", fxDelFb: "delFb", fxLimAmt: "limAmt", fxMbComp: "mbComp", fxDelFilt: "delFilt" };
     t.fx[map[id]] = parseFloat(this.value);
-    document.getElementById(id + "Val").textContent = this.value;
+    var v = document.getElementById(id + "Val"); if (v) v.textContent = this.value;
     scheduleAutosave();
-    if (id === "fxDelTime" && AC) delayNode.delayTime.value = t.fx.delTime / 1000;
-    if (id === "fxDelFb" && AC) delayFbGain.gain.value = t.fx.delFb / 100;
-    if (AC && chains[t.id]) applyFxToChain(t, chains[t.id]);
+    fxApplyLive(t);
   });
 });
+document.getElementById("eqMode3").addEventListener("click", function () {
+  var t = selTrack(); if (!t) return;
+  t.fx.eqMode = "3band"; fxApplyLive(t); scheduleAutosave(); renderFxDynamic();
+});
+document.getElementById("eqModeG").addEventListener("click", function () {
+  var t = selTrack(); if (!t) return;
+  t.fx.eqMode = "graphic"; fxApplyLive(t); scheduleAutosave(); renderFxDynamic();
+});
+/* ================= FX PANEL: dynamic sections ================= */
+var FX_KNOBS = [["okBright", "Brighter"], ["okBass", "Bassy"], ["okEcho", "Echo"], ["okRoom", "Room"], ["okPunch", "Punchy"], ["okLevel", "Leveller"], ["okDirty", "Dirty"], ["okToasty", "Toasty"]];
+var FX_CTRL = {
+  modAmt: { label: "Mix", min: 0, max: 100 }, modRate: { label: "Rate", min: 0, max: 100 },
+  distAmt: { label: "Drive", min: 0, max: 100 }, satAmt: { label: "Amount", min: 0, max: 100 },
+  ampAmt: { label: "Amount", min: 0, max: 100 }, comp: { label: "Amount", min: 0, max: 100 },
+  limAmt: { label: "Amount", min: 0, max: 100 }, rev: { label: "Amount", min: 0, max: 100 },
+  del: { label: "Amount", min: 0, max: 100 }, mbComp: { label: "Amount", min: 0, max: 100 }
+};
+var FX_UNITS = [
+  { group: "EQ", field: "eqMode", radio: true, items: [
+    { v: "3band", name: "EQ3-M", tag: "Equalizer" },
+    { v: "graphic", name: "Graphic EQ (7-Band)", tag: "Equalizer" }
+  ] },
+  { group: "Boosters", items: [
+    { v: "boostBass", name: "Bass Booster", tag: "Boost", slider: "boostBass", label: "Amount", def: 50 },
+    { v: "boostTreble", name: "Treble Booster", tag: "Boost", slider: "boostTreble", label: "Amount", def: 50 },
+    { v: "boostPres", name: "Vocal Presence", tag: "Boost", slider: "boostPres", label: "Amount", def: 50 },
+    { v: "boostWarm", name: "Warmth Booster", tag: "Boost", slider: "boostWarm", label: "Amount", def: 50 }
+  ] },
+  { group: "Compressor", field: "compType", controls: ["comp"], items: [
+    { v: "digi", name: "DIGI Comp", tag: "Compressor" }, { v: "opto", name: "TecLab BA-2A", tag: "Compressor" },
+    { v: "fbk", name: "FBK Compressor", tag: "Compressor" }, { v: "compander", name: "Compander", tag: "Compressor" },
+    { v: "gtr", name: "GTR Squeeze", tag: "Compressor" }
+  ] },
+  { group: "Multi-Band", items: [
+    { v: "mbComp", name: "Multi-Band Comp", tag: "Compressor", slider: "mbComp", label: "Amount", def: 40 }
+  ] },
+  { group: "Limiter", field: "limType", controls: ["limAmt"], items: [
+    { v: "clean", name: "Clean Limiter", tag: "Limiter" }, { v: "vintage", name: "Vintage Limiter", tag: "Limiter" },
+    { v: "1176", name: "BL 1176", tag: "Limiter" }
+  ] },
+  { group: "Reverb", field: "revType", radio: true, controls: ["rev"], items: [
+    { v: "studio", name: "Studio Reverb", tag: "Reverb" }, { v: "vocal", name: "Vocal Verb", tag: "Reverb" },
+    { v: "space", name: "Space Maker", tag: "Reverb" }, { v: "spring", name: "Spring Reverb", tag: "Reverb" },
+    { v: "univerb", name: "Univerb", tag: "Reverb" }, { v: "room", name: "Room", tag: "Reverb" },
+    { v: "shimmer", name: "Shimmer", tag: "Reverb" }
+  ] },
+  { group: "Delay", field: "delType", radio: true, controls: ["del"], items: [
+    { v: "d", name: "D-Delay", tag: "Delay" }, { v: "filter", name: "Filter Echo", tag: "Delay" },
+    { v: "pingpong", name: "Ping Pong Delay", tag: "Delay" }
+  ] },
+  { group: "Modulation", field: "modType", controls: ["modAmt", "modRate"], items: [
+    { v: "chorus", name: "ST Chorus", tag: "Chorus" }, { v: "ensemble", name: "Chorus Ensemble", tag: "Chorus" },
+    { v: "dimension", name: "Dimension B", tag: "Chorus" }, { v: "doubler", name: "Vocal Doubler", tag: "Modulation" },
+    { v: "phase45", name: "Phase 45", tag: "Phaser" }, { v: "phase72", name: "Phase 72", tag: "Phaser" },
+    { v: "vibe", name: "VibeToo", tag: "Phaser" }, { v: "rotary", name: "Little Rock", tag: "Rotary" },
+    { v: "trem", name: "ST Tremolo", tag: "Tremolo" }, { v: "autopan", name: "Auto Pan", tag: "Pan" },
+    { v: "autofilt", name: "Auto Filter", tag: "Filter" }, { v: "autowah", name: "Auto Wah", tag: "Filter" }
+  ] },
+  { group: "Distortion", field: "distType", controls: ["distAmt"], items: [
+    { v: "driver", name: "BL Driver", tag: "Overdrive" }, { v: "valve", name: "Valve Screamer", tag: "Overdrive" },
+    { v: "delta", name: "Delta Driver", tag: "Overdrive" }, { v: "buzz", name: "Buzz Face", tag: "Fuzz" },
+    { v: "fuzzscr", name: "Fuzz Screamer", tag: "Fuzz" }, { v: "puff", name: "Puff Pie", tag: "Fuzz" },
+    { v: "distpp", name: "Distortion++", tag: "Distortion" }, { v: "mouse", name: "Mouse Pro", tag: "Distortion" },
+    { v: "metal", name: "House of Metal", tag: "Metal" }, { v: "crush", name: "Bitcrusher", tag: "Bit" },
+    { v: "bandit", name: "Bit Bandit", tag: "Bit" }
+  ] },
+  { group: "Saturation", field: "satType", controls: ["satAmt"], items: [
+    { v: "tape", name: "Tape Simulator", tag: "Tape" }, { v: "exciter", name: "Exciter", tag: "Enhancer" },
+    { v: "toasty", name: "Toasty", tag: "Saturation" }, { v: "dirty", name: "Dirty", tag: "Saturation" }
+  ] },
+  { group: "Amps & Cabs", field: "ampType", controls: ["ampAmt"], items: [
+    { v: "guitar", name: "Guitar Amp", tag: "Amp" }, { v: "cab", name: "Guitar Cab", tag: "Cab" },
+    { v: "multipro", name: "Multi Amp Pro", tag: "Amp" }, { v: "multicab", name: "Multi Cab Pro", tag: "Cab" }
+  ] },
+  { group: "Polish", items: [
+    { v: "gate", name: "Noise Gate", tag: "Gate", slider: "gate", label: "Threshold", def: 45 },
+    { v: "deess", name: "DeEsser", tag: "Polish", slider: "deess", label: "Amount", def: 50 },
+    { v: "enh", name: "Vocal Enhancer", tag: "Enhancer", slider: "enh", label: "Amount", def: 50 }
+  ] },
+  { group: "Rhythmic", items: [
+    { v: "gater", name: "Gater", tag: "Gate", slider: "gater", label: "Amount", def: 60, rateSelect: true },
+    { v: "pump", name: "Pumper", tag: "Ducking", slider: "pump", label: "Amount", def: 50 }
+  ] },
+  { group: "Utility", items: [
+    { v: "width", name: "Stereowise", tag: "Stereo", slider: "width", label: "Width", def: 40, min: -100, max: 100 }
+  ] },
+  { group: "Pitch Shift", greyed: true, note: "Pitch tools live in Edit Clip: Transpose / Harmonizer", items: [
+    { v: "ps1", name: "Multi Shifter", tag: "Pitch" }, { v: "ps2", name: "Pitch Shifter", tag: "Pitch" },
+    { v: "ps3", name: "Dual Octaver", tag: "Pitch" }
+  ] }
+];
+function fxEsc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+function renderFxDynamic() {
+  var t = selTrack(); if (!t) return;
+  var fx = t.fx;
+  /* EQ mode toggle + graphic rows */
+  document.getElementById("eqMode3").classList.toggle("sel", fx.eqMode !== "graphic");
+  document.getElementById("eqModeG").classList.toggle("sel", fx.eqMode === "graphic");
+  document.getElementById("fxEq3").style.display = fx.eqMode === "graphic" ? "none" : "";
+  var geqEl = document.getElementById("fxGeq");
+  geqEl.style.display = fx.eqMode === "graphic" ? "" : "none";
+  if (fx.eqMode === "graphic" && !geqEl.children.length) {
+    var labels = ["100", "250", "500", "1k", "2k", "4k", "8k"], gh = "";
+    labels.forEach(function (lb, i) {
+      gh += '<div class="frow"><label>' + lb + ' Hz</label><input type="range" min="-15" max="15" step="0.5" data-geq="' + i + '"><span class="val" data-geqval="' + i + '">0</span></div>';
+    });
+    geqEl.innerHTML = gh;
+    geqEl.querySelectorAll("input[data-geq]").forEach(function (inp) {
+      inp.addEventListener("input", function () {
+        var tr = selTrack(); if (!tr) return;
+        var i = parseInt(this.getAttribute("data-geq"), 10);
+        tr.fx.geq[i] = parseFloat(this.value);
+        geqEl.querySelector('[data-geqval="' + i + '"]').textContent = this.value;
+        scheduleAutosave(); fxApplyLive(tr);
+      });
+    });
+  }
+  if (fx.eqMode === "graphic") {
+    geqEl.querySelectorAll("input[data-geq]").forEach(function (inp) {
+      var i = parseInt(inp.getAttribute("data-geq"), 10);
+      inp.value = fx.geq[i];
+      geqEl.querySelector('[data-geqval="' + i + '"]').textContent = fx.geq[i];
+    });
+  }
+  /* one knobs */
+  var kb = document.getElementById("fxKnobs");
+  if (!kb.children.length) {
+    var kh = "";
+    FX_KNOBS.forEach(function (kn) {
+      kh += '<div class="knobCell"><label>' + kn[1] + '</label><input type="range" min="0" max="100" step="1" data-knob="' + kn[0] + '"><span class="val" data-knobval="' + kn[0] + '">0</span></div>';
+    });
+    kb.innerHTML = kh;
+    kb.querySelectorAll("input[data-knob]").forEach(function (inp) {
+      inp.addEventListener("input", function () {
+        var tr = selTrack(); if (!tr) return;
+        var f = this.getAttribute("data-knob");
+        tr.fx[f] = parseFloat(this.value);
+        kb.querySelector('[data-knobval="' + f + '"]').textContent = this.value;
+        scheduleAutosave(); fxApplyLive(tr);
+      });
+    });
+  }
+  FX_KNOBS.forEach(function (kn) {
+    var inp = kb.querySelector('[data-knob="' + kn[0] + '"]');
+    if (inp) { inp.value = fx[kn[0]]; kb.querySelector('[data-knobval="' + kn[0] + '"]').textContent = fx[kn[0]]; }
+  });
+  var dfr = document.getElementById("fxDelFiltRow");
+  if (dfr) dfr.style.display = fx.delType === "filter" ? "" : "none";
+  renderFxUnits();
+  renderFxPresets();
+}
+function renderFxUnits() {
+  var t = selTrack(); if (!t) return;
+  var fx = t.fx, box = document.getElementById("fxUnitList");
+  var h = "";
+  FX_UNITS.forEach(function (grp, gi) {
+    h += '<div class="fxUnitGroup"><h5>' + grp.group + '</h5>';
+    if (grp.greyed) h += '<div class="fxUnitNote">' + grp.note + '</div>';
+    grp.items.forEach(function (it) {
+      var active = grp.field ? fx[grp.field] === it.v : (it.slider ? fx[it.slider] !== 0 : false);
+      h += '<div class="fxUnit' + (active ? " on" : "") + (grp.greyed ? " grey" : "") + '" data-ugi="' + gi + '" data-uvi="' + it.v + '">'
+        + '<span class="fxUnitName">' + it.name + '</span><span class="fxUnitTag">' + it.tag + '</span>'
+        + '<span class="fxUnitState">' + (grp.greyed ? "-" : (active ? "ON" : "OFF")) + '</span></div>';
+      if (active && it.slider) {
+        h += '<div class="frow fxUnitCtl"><label>' + it.label + '</label><input type="range" min="' + (it.min || 0) + '" max="' + (it.max || 100) + '" step="1" data-uslider="' + it.slider + '" value="' + fx[it.slider] + '"><span class="val">' + fx[it.slider] + '</span></div>';
+        if (it.rateSelect) {
+          h += '<div class="frow fxUnitCtl"><label>Rate</label><div class="chipRow" data-urate="1">'
+            + ["4", "8", "16"].map(function (r) { return '<button data-urv="' + r + '" class="' + (fx.gaterRate === r ? "sel" : "") + '">1/' + r + '</button>'; }).join("") + '</div></div>';
+        }
+      }
+    });
+    if (grp.field && grp.controls && grp.items.some(function (it) { return fx[grp.field] === it.v; })) {
+      grp.controls.forEach(function (cf) {
+        var cd = FX_CTRL[cf];
+        h += '<div class="frow fxUnitCtl"><label>' + cd.label + '</label><input type="range" min="' + cd.min + '" max="' + cd.max + '" step="1" data-uctrl="' + cf + '" value="' + fx[cf] + '"><span class="val">' + fx[cf] + '</span></div>';
+      });
+    }
+    h += '</div>';
+  });
+  box.innerHTML = h;
+  box.querySelectorAll(".fxUnit").forEach(function (row) {
+    row.addEventListener("click", function () {
+      var tr = selTrack(); if (!tr) return;
+      var grp = FX_UNITS[parseInt(this.getAttribute("data-ugi"), 10)];
+      if (grp.greyed) { setStatus(grp.note + " - open a clip and use Edit Clip."); return; }
+      var v = this.getAttribute("data-uvi");
+      var it = null;
+      grp.items.forEach(function (x) { if (x.v === v) it = x; });
+      if (grp.field) {
+        if (grp.radio) tr.fx[grp.field] = v;
+        else if (grp.field === "compType") tr.fx[grp.field] = v;
+        else tr.fx[grp.field] = tr.fx[grp.field] === v ? "" : v;
+      } else if (it && it.slider) {
+        tr.fx[it.slider] = tr.fx[it.slider] !== 0 ? 0 : it.def;
+      }
+      fxApplyLive(tr); scheduleAutosave(); renderFxDynamic();
+    });
+  });
+  box.querySelectorAll("input[data-uslider]").forEach(function (inp) {
+    inp.addEventListener("input", function () {
+      var tr = selTrack(); if (!tr) return;
+      tr.fx[this.getAttribute("data-uslider")] = parseFloat(this.value);
+      this.parentNode.querySelector(".val").textContent = this.value;
+      scheduleAutosave(); fxApplyLive(tr);
+    });
+  });
+  box.querySelectorAll("input[data-uctrl]").forEach(function (inp) {
+    inp.addEventListener("input", function () {
+      var tr = selTrack(); if (!tr) return;
+      tr.fx[this.getAttribute("data-uctrl")] = parseFloat(this.value);
+      this.parentNode.querySelector(".val").textContent = this.value;
+      scheduleAutosave(); fxApplyLive(tr);
+    });
+  });
+  box.querySelectorAll("[data-urate] button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var tr = selTrack(); if (!tr) return;
+      tr.fx.gaterRate = this.getAttribute("data-urv");
+      fxApplyLive(tr); scheduleAutosave(); renderFxUnits();
+    });
+  });
+}
 function syncClipPanel() {
   var found = selClipId ? clipById(selClipId) : null;
   var cb = document.getElementById("clipBar");
@@ -1687,34 +2366,16 @@ function renderOffline(onlyTrackId) {
   mComp.threshold.value = -4 - mc * 26; mComp.ratio.value = 1 + mc * 9;
   var mGain = OC.createGain(); mGain.gain.value = project.master.vol * (project.master.fxOn ? project.master.gain / 100 : 1);
   mIn.connect(mLow); mLow.connect(mHigh); mHigh.connect(mComp); mComp.connect(mGain); mGain.connect(OC.destination);
-  // offline reverb + delay buses (impulse generated in the offline context)
-  var impLen = Math.floor(44100 * 2.2), imp = OC.createBuffer(2, impLen, 44100);
-  for (var ch = 0; ch < 2; ch++) { var dd = imp.getChannelData(ch); for (var i = 0; i < impLen; i++) dd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / impLen, 2.4); }
-  var rev = OC.createConvolver(); rev.buffer = imp;
-  var revIn = OC.createGain(); revIn.connect(rev); rev.connect(mIn);
-  var dly = OC.createDelay(2); dly.delayTime.value = 0.28;
-  var fb = OC.createGain(); fb.gain.value = 0.3;
-  var dlyIn = OC.createGain(); dlyIn.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(mIn);
-
+  /* Per-track chains are built by the same builder as the live engine, so every
+     FX unit (EQ modes, comp flavors, limiters, distortion, modulation, reverb
+     flavors, per-track delay rigs, gater/pumper LFOs, width) renders into the
+     export. Only the live analyser-driven Noise Gate and DeEsser are live-only:
+     offline their nodes sit at bypass (gate open, deesser flat). */
   project.tracks.forEach(function (track) {
     if (onlyTrackId && track.id !== onlyTrackId) return;
     if (!onlyTrackId && !trackAudible(track)) return;
     if (onlyTrackId && track.mute) return;
-    var input = OC.createGain();
-    var low = OC.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 200; low.gain.value = track.fx.low;
-    var mid = OC.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1000; mid.Q.value = 0.8; mid.gain.value = track.fx.mid;
-    var high = OC.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 4000; high.gain.value = track.fx.high;
-    var comp = OC.createDynamicsCompressor();
-    var tc = track.fx.comp / 100;
-    comp.threshold.value = -6 - tc * 30; comp.ratio.value = 1 + tc * 11;
-    var g = OC.createGain(); g.gain.value = track.gain;
-    var pan = OC.createStereoPanner ? OC.createStereoPanner() : null;
-    input.connect(low); low.connect(mid); mid.connect(high); high.connect(comp); comp.connect(g);
-    if (pan) { pan.pan.value = track.pan; g.connect(pan); pan.connect(mIn); } else { g.connect(mIn); }
-    var rs = OC.createGain(); rs.gain.value = (track.fx.rev / 100) * 0.9; comp.connect(rs); rs.connect(revIn);
-    var ds = OC.createGain(); ds.gain.value = (track.fx.del / 100) * 0.8; comp.connect(ds); ds.connect(dlyIn);
-    if (track.fx.delTime) dly.delayTime.value = track.fx.delTime / 1000;
-    if (track.fx.delFb) fb.gain.value = track.fx.delFb / 100;
+    var chain = buildChainFor(OC, track, mIn);
     track.clips.forEach(function (clip) {
       var entry = buffers[clip.bufferId];
       if (!entry || !entry.buffer) return;
@@ -1728,7 +2389,7 @@ function renderOffline(onlyTrackId) {
         cg.gain.setValueAtTime(clip.gain, clip.start + clip.duration - clip.fadeOut);
         cg.gain.linearRampToValueAtTime(0.0001, clip.start + clip.duration);
       }
-      src.connect(cg); cg.connect(input);
+      src.connect(cg); cg.connect(chain.input);
       try { src.start(clip.start, clip.offset, clip.duration * (clip.rate || 1) + 0.05); } catch (e) {}
     });
   });
@@ -2333,28 +2994,461 @@ function updateTuner() {
   el.textContent = NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1);
 }
 
-/* ============================== FX PRESETS ============================== */
-var FX_PRESETS = {
-  clean:   { low: 0, mid: 0, high: 0, comp: 0, rev: 0, del: 0, delTime: 280, delFb: 30 },
-  studio:  { low: 1, mid: 0, high: 2, comp: 35, rev: 18, del: 0, delTime: 280, delFb: 30 },
-  warm:    { low: 4, mid: 1, high: -2, comp: 25, rev: 12, del: 0, delTime: 280, delFb: 30 },
-  bright:  { low: -1, mid: 1, high: 5, comp: 20, rev: 10, del: 0, delTime: 280, delFb: 30 },
-  bigroom: { low: 1, mid: 0, high: 2, comp: 30, rev: 55, del: 15, delTime: 320, delFb: 30 },
-  echorap: { low: 1, mid: 0, high: 1, comp: 30, rev: 15, del: 45, delTime: 280, delFb: 35 }
+/* ============================== FX PRESET LIBRARY ============================== */
+var FX_CATS = [
+  { id: "favorites", name: "Favorites" }, { id: "recommended", name: "Recommended" },
+  { id: "vocals", name: "Vocals" }, { id: "enhanced", name: "Enhanced" }, { id: "tones", name: "Tones" },
+  { id: "ambient", name: "Ambient" }, { id: "modulated", name: "Modulated" }, { id: "pushed", name: "Pushed" },
+  { id: "amped", name: "Amped" }, { id: "guitar", name: "Guitar" }, { id: "bass", name: "Bass" },
+  { id: "vintage", name: "Vintage" }, { id: "mine", name: "My Presets" }
+];
+var FX_LIB = {
+  recommended: [
+    { name: "Clean", fx: {} },
+    { name: "Studio Vocal", fx: { low: 1, high: 2, comp: 35, rev: 18 } },
+    { name: "Warm", fx: { low: 4, mid: 1, high: -2, comp: 25, rev: 12 } },
+    { name: "Bright", fx: { low: -1, mid: 1, high: 5, comp: 20, rev: 10 } },
+    { name: "Big Room", fx: { low: 1, high: 2, comp: 30, rev: 55, del: 15, delTime: 320 } },
+    { name: "Echo Rap", fx: { low: 1, high: 1, comp: 30, rev: 15, del: 45, delFb: 35 } },
+    { name: "Vocal Verb Shine", fx: { rev: 30, revType: "vocal", comp: 35, high: 2, enh: 40 } },
+    { name: "Producer Polish", fx: { comp: 40, compType: "fbk", mbComp: 30, limType: "clean", limAmt: 50, enh: 30 } },
+    { name: "Shimmer Vocal Wash", fx: { rev: 35, revType: "shimmer", modType: "dimension", modAmt: 35, high: 3, comp: 25 } },
+    { name: "Tight Gate Rap", fx: { gate: 45, comp: 50, deess: 30, del: 8, high: 2 } },
+    { name: "Warm Glue Mix", fx: { mbComp: 35, compType: "opto", comp: 30, satType: "toasty", satAmt: 25, low: 2 } },
+    { name: "Spring Verb Throw", fx: { rev: 42, revType: "spring", del: 18, delFb: 30, satType: "tape", satAmt: 20 } }
+  ],
+  vocals: [
+    { name: "Lead Vocal Front", fx: { comp: 45, high: 3, rev: 16, enh: 50, deess: 35 } },
+    { name: "Rap Vocal Tight", fx: { comp: 55, compType: "digi", high: 2, del: 10, gate: 20 } },
+    { name: "Soft Singer", fx: { comp: 25, compType: "opto", rev: 28, revType: "vocal", modType: "chorus", modAmt: 30 } },
+    { name: "Big Chorus Vocal", fx: { modType: "ensemble", modAmt: 55, rev: 35, revType: "space", width: 35 } },
+    { name: "Radio Vocal", fx: { mid: 4, low: -6, high: 2, comp: 60, limType: "clean", limAmt: 40 } },
+    { name: "Whisper Close", fx: { comp: 30, compType: "opto", rev: 22, enh: 25, high: 1 } },
+    { name: "Choir Stack", fx: { modType: "doubler", modAmt: 65, rev: 40, revType: "space", width: 45 } },
+    { name: "Silk Lead", fx: { comp: 35, compType: "opto", enh: 55, rev: 20, revType: "vocal", deess: 25 } },
+    { name: "Grit Rap Verse", fx: { comp: 50, satType: "dirty", satAmt: 25, high: 3, gate: 25, del: 6 } },
+    { name: "Airy Falsetto", fx: { high: 6, rev: 30, revType: "shimmer", modType: "chorus", modAmt: 40, comp: 20 } },
+    { name: "Deep Narrator", fx: { low: 5, mid: 1, comp: 40, limType: "vintage", limAmt: 35, rev: 10 } },
+    { name: "Double Track Lead", fx: { modType: "doubler", modAmt: 55, comp: 35, rev: 14, width: 25 } }
+  ],
+  enhanced: [
+    { name: "Crystal Clear", fx: { high: 5, enh: 60, deess: 30, comp: 30 } },
+    { name: "Airy Sheen", fx: { satType: "exciter", satAmt: 45, high: 3, rev: 18 } },
+    { name: "Vocal Lift", fx: { enh: 70, comp: 35, mbComp: 25 } },
+    { name: "Silk Polish", fx: { compType: "opto", comp: 30, enh: 45, satType: "toasty", satAmt: 20 } },
+    { name: "Broadcast Ready", fx: { mbComp: 40, limType: "clean", limAmt: 55, comp: 40, deess: 40 } },
+    { name: "Studio Glow", fx: { rev: 24, revType: "shimmer", enh: 35, high: 3 } },
+    { name: "Presence Pop", fx: { boostPres: 60, enh: 40, high: 3, comp: 35 } },
+    { name: "Bass Voice Lift", fx: { boostBass: 35, low: 2, comp: 40, enh: 30 } },
+    { name: "Treble Sparkle", fx: { boostTreble: 55, satType: "exciter", satAmt: 35, rev: 15 } },
+    { name: "Warm Body", fx: { boostWarm: 50, satType: "toasty", satAmt: 30, comp: 30, low: 2 } },
+    { name: "DeEss Smooth", fx: { deess: 65, comp: 35, enh: 35, rev: 16, high: 2 } }
+  ],
+  tones: [
+    { name: "Warm Tape", fx: { satType: "tape", satAmt: 45, low: 3, high: -2, comp: 25 } },
+    { name: "Dark Velvet", fx: { low: 4, high: -5, rev: 20, revType: "univerb" } },
+    { name: "Bright Pop", fx: { high: 6, mid: 1, comp: 35, satType: "exciter", satAmt: 30 } },
+    { name: "Deep Voice Boom", fx: { low: 6, comp: 40, limType: "vintage", limAmt: 40 } },
+    { name: "Telephone", fx: { low: -9, mid: 5, high: -6, comp: 55, del: 8 } },
+    { name: "Vintage Radio", fx: { satType: "tape", satAmt: 55, low: -4, high: -4, rev: 14, revType: "spring" } },
+    { name: "Midnight Tone", fx: { low: 3, high: -6, rev: 26, revType: "space", modType: "dimension", modAmt: 30 } },
+    { name: "Golden Voice", fx: { mid: 2, high: 3, satType: "toasty", satAmt: 40, comp: 30, rev: 14 } },
+    { name: "Hollow LoFi", fx: { satType: "tape", satAmt: 60, low: -3, high: -5, distType: "bandit", distAmt: 20, rev: 12 } },
+    { name: "Nasal Character", fx: { mid: 6, low: -4, high: -2, comp: 45, gate: 15 } },
+    { name: "Full Body Tone", fx: { low: 4, mid: 2, boostWarm: 40, comp: 35, rev: 12 } }
+  ],
+  ambient: [
+    { name: "Cathedral", fx: { rev: 65, revType: "space", del: 20, delFb: 40 } },
+    { name: "Dream Wash", fx: { rev: 50, revType: "shimmer", modType: "chorus", modAmt: 45, del: 25 } },
+    { name: "Spring Room", fx: { rev: 35, revType: "spring", comp: 20 } },
+    { name: "Endless Hall", fx: { rev: 58, revType: "vocal", del: 30, delType: "pingpong", delFb: 35 } },
+    { name: "Small Room Mic", fx: { rev: 22, revType: "room", comp: 25, enh: 20 } },
+    { name: "Shimmer Sky", fx: { rev: 55, revType: "shimmer", modType: "dimension", modAmt: 40, width: 50 } },
+    { name: "Cave Echo", fx: { rev: 48, revType: "univerb", del: 35, delType: "filter", delFilt: 35, delFb: 45 } },
+    { name: "Floating Pad Vox", fx: { rev: 45, revType: "shimmer", modType: "ensemble", modAmt: 45, width: 45, comp: 20 } },
+    { name: "Distant Hall Mic", fx: { rev: 52, revType: "vocal", low: -2, high: -2, comp: 20 } },
+    { name: "Underwater Drift", fx: { modType: "autofilt", modAmt: 65, rev: 38, revType: "univerb", high: -5 } },
+    { name: "Ping Pong Space", fx: { del: 38, delType: "pingpong", delFb: 42, rev: 30, revType: "space" } }
+  ],
+  modulated: [
+    { name: "Chorus Wash", fx: { modType: "chorus", modAmt: 60, modRate: 35, rev: 20 } },
+    { name: "Phase Drift", fx: { modType: "phase72", modAmt: 55, modRate: 40 } },
+    { name: "Rotary Organ", fx: { modType: "rotary", modAmt: 60, modRate: 55 } },
+    { name: "Auto Wah Funk", fx: { modType: "autowah", modAmt: 70, modRate: 45 } },
+    { name: "Dream Dimension", fx: { modType: "dimension", modAmt: 50, rev: 30, revType: "shimmer" } },
+    { name: "Tremolo Pulse", fx: { modType: "trem", modAmt: 60, modRate: 50, pump: 20 } },
+    { name: "Double Wide", fx: { modType: "doubler", modAmt: 60, width: 55, rev: 15 } },
+    { name: "Slow Phase Bloom", fx: { modType: "phase45", modAmt: 50, modRate: 22, rev: 22 } },
+    { name: "Vibe Wobble", fx: { modType: "vibe", modAmt: 60, modRate: 48, satType: "toasty", satAmt: 20 } },
+    { name: "Auto Pan Bounce", fx: { modType: "autopan", modAmt: 65, modRate: 45, del: 12 } },
+    { name: "Filter Sweep Air", fx: { modType: "autofilt", modAmt: 70, modRate: 38, rev: 18 } },
+    { name: "Ensemble Glow", fx: { modType: "ensemble", modAmt: 48, modRate: 30, rev: 26, revType: "shimmer", high: 3 } }
+  ],
+  pushed: [
+    { name: "Punch Rap", fx: { comp: 65, okPunch: 60, limType: "1176", limAmt: 50, high: 2 } },
+    { name: "Pump House", fx: { pump: 65, comp: 40, rev: 15 } },
+    { name: "Gater Chop", fx: { gater: 70, gaterRate: "8", comp: 35, del: 10 } },
+    { name: "Slam Limiter", fx: { limType: "clean", limAmt: 75, comp: 50, mbComp: 35 } },
+    { name: "Gate Tight", fx: { gate: 55, comp: 45, deess: 30 } },
+    { name: "In Your Face", fx: { comp: 70, compType: "digi", enh: 55, limType: "1176", limAmt: 45 } },
+    { name: "Max Loudness", fx: { mbComp: 50, limType: "clean", limAmt: 80, comp: 55, okLevel: 50 } },
+    { name: "Duck The Beat", fx: { pump: 75, gaterRate: "4", comp: 35, rev: 12 } },
+    { name: "Chop Gate 16", fx: { gater: 65, gaterRate: "16", del: 8, comp: 30 } },
+    { name: "Brick Wall Rap", fx: { limType: "1176", limAmt: 65, comp: 60, gate: 35, enh: 40 } },
+    { name: "Aggressive Comp", fx: { comp: 75, compType: "gtr", okPunch: 50, satType: "dirty", satAmt: 20, high: 2 } }
+  ],
+  amped: [
+    { name: "Crunch Guitar", fx: { ampType: "guitar", ampAmt: 55, distType: "driver", distAmt: 35 } },
+    { name: "Metal Stack", fx: { ampType: "multipro", ampAmt: 70, distType: "metal", distAmt: 55, low: 2, high: 3 } },
+    { name: "Fuzz Melt", fx: { distType: "buzz", distAmt: 65, ampType: "cab", ampAmt: 60 } },
+    { name: "Clean Cab", fx: { ampType: "multicab", ampAmt: 55, comp: 20, rev: 15 } },
+    { name: "Bit Crush Bot", fx: { distType: "crush", distAmt: 60, modType: "autofilt", modAmt: 50 } },
+    { name: "Screamer Lead", fx: { distType: "valve", distAmt: 50, ampType: "guitar", ampAmt: 50, del: 20 } },
+    { name: "Garage Fuzz Amp", fx: { distType: "fuzzscr", distAmt: 55, ampType: "guitar", ampAmt: 60, rev: 12, revType: "spring" } },
+    { name: "Stadium Metal", fx: { ampType: "multipro", ampAmt: 80, distType: "distpp", distAmt: 50, mbComp: 25, low: 3 } },
+    { name: "Warm Tube Drive", fx: { distType: "valve", distAmt: 40, satType: "toasty", satAmt: 30, ampType: "cab", ampAmt: 50 } },
+    { name: "Rat Bite", fx: { distType: "mouse", distAmt: 55, high: 4, comp: 30, del: 10 } },
+    { name: "Delta Crunch", fx: { distType: "delta", distAmt: 48, ampType: "multicab", ampAmt: 60, rev: 14 } }
+  ],
+  guitar: [
+    { name: "Clean Jangle", fx: { ampType: "multicab", ampAmt: 55, comp: 25, high: 3, rev: 18 } },
+    { name: "Blues Breakup", fx: { ampType: "guitar", ampAmt: 50, distType: "driver", distAmt: 30, satType: "toasty", satAmt: 20 } },
+    { name: "Classic Rock Crunch", fx: { ampType: "guitar", ampAmt: 65, distType: "valve", distAmt: 45, mid: 2, rev: 14 } },
+    { name: "Thrash Stack", fx: { ampType: "multipro", ampAmt: 75, distType: "metal", distAmt: 60, low: 3, high: 4, gate: 40 } },
+    { name: "Fuzz Stoner", fx: { distType: "puff", distAmt: 65, ampType: "cab", ampAmt: 65, low: 4, rev: 16, revType: "spring" } },
+    { name: "Surf Spring", fx: { rev: 45, revType: "spring", ampType: "cab", ampAmt: 55, modType: "trem", modAmt: 35, high: 3 } },
+    { name: "Ambient Swell Gtr", fx: { ampType: "multicab", ampAmt: 50, rev: 50, revType: "shimmer", del: 30, delType: "pingpong", modType: "dimension", modAmt: 35 } },
+    { name: "Funk Wah Gtr", fx: { modType: "autowah", modAmt: 65, comp: 40, compType: "gtr", ampType: "cab", ampAmt: 50 } },
+    { name: "Metal Chug Gate", fx: { gate: 60, distType: "distpp", distAmt: 55, ampType: "multipro", ampAmt: 70, mbComp: 20 } },
+    { name: "Acoustic Bright", fx: { ampType: "multicab", ampAmt: 45, high: 5, boostTreble: 35, comp: 20, rev: 20 } },
+    { name: "LoFi Guitar", fx: { satType: "tape", satAmt: 55, distType: "bandit", distAmt: 25, ampType: "cab", ampAmt: 55, high: -3 } }
+  ],
+  bass: [
+    { name: "Deep Sub Bass", fx: { low: 7, boostBass: 50, comp: 45, limType: "clean", limAmt: 40 } },
+    { name: "Boom Bap Bass", fx: { low: 5, comp: 50, compType: "fbk", satType: "toasty", satAmt: 25, mbComp: 30 } },
+    { name: "Punch Bass", fx: { okPunch: 55, comp: 55, mid: 2, limType: "1176", limAmt: 45 } },
+    { name: "Warm Round Bass", fx: { satType: "tape", satAmt: 40, low: 4, boostWarm: 45, comp: 35 } },
+    { name: "Grit Bass Drive", fx: { distType: "driver", distAmt: 35, satType: "dirty", satAmt: 30, low: 3, mid: 2 } },
+    { name: "Metal Bass Clank", fx: { distType: "delta", distAmt: 40, high: 4, mid: 3, comp: 50, gate: 30 } },
+    { name: "Dub Bass Deep", fx: { low: 8, rev: 20, revType: "room", comp: 40, satType: "tape", satAmt: 30 } },
+    { name: "Slap Bass Pop", fx: { mid: 4, high: 4, comp: 45, enh: 35, boostPres: 30 } },
+    { name: "Smooth Jazz Bass", fx: { comp: 30, compType: "opto", low: 3, satType: "toasty", satAmt: 20, rev: 10 } },
+    { name: "Synth Bass Wide", fx: { width: 35, modType: "chorus", modAmt: 25, low: 5, comp: 40, del: 8 } },
+    { name: "Tight DI Bass", fx: { gate: 35, mbComp: 40, comp: 45, limType: "clean", limAmt: 50, low: 2 } }
+  ],
+  vintage: [
+    { name: "Golden Era", fx: { satType: "tape", satAmt: 40, rev: 16, revType: "spring", comp: 30, compType: "opto" } },
+    { name: "Vinyl Warmth", fx: { satType: "toasty", satAmt: 45, low: 3, high: -3, modType: "chorus", modAmt: 20 } },
+    { name: "Old School Boom", fx: { low: 5, comp: 45, compType: "fbk", rev: 12, limType: "vintage", limAmt: 35 } },
+    { name: "Retro Spring", fx: { rev: 38, revType: "spring", satType: "tape", satAmt: 30 } },
+    { name: "Dusty Room", fx: { rev: 26, revType: "room", satType: "dirty", satAmt: 25, high: -2 } },
+    { name: "Analog Glue", fx: { mbComp: 30, compType: "opto", comp: 25, satType: "tape", satAmt: 30 } },
+    { name: "Motown Warm", fx: { satType: "toasty", satAmt: 50, low: 3, mid: 2, rev: 18, revType: "room", comp: 35 } },
+    { name: "Old Tape Echo", fx: { satType: "tape", satAmt: 50, del: 30, delType: "filter", delFilt: 30, delFb: 38, rev: 16 } },
+    { name: "Fifties Spring", fx: { rev: 44, revType: "spring", comp: 25, compType: "opto", high: -2 } },
+    { name: "Dusty Vinyl Vox", fx: { satType: "dirty", satAmt: 30, low: 2, high: -4, rev: 20, revType: "room", modType: "chorus", modAmt: 18 } },
+    { name: "Tube Radio Warmth", fx: { satType: "tape", satAmt: 42, mid: 3, low: -3, limType: "vintage", limAmt: 40, rev: 12 } }
+  ]
 };
-document.querySelectorAll("#fxPresets button").forEach(function (b) {
-  b.addEventListener("click", function () {
-    var t = selTrack(); if (!t) { setStatus("Pick a track first."); return; }
-    document.querySelectorAll("#fxPresets button").forEach(function (x) { x.classList.remove("sel"); });
-    b.classList.add("sel");
-    var p = FX_PRESETS[b.getAttribute("data-fxp")];
-    Object.keys(p).forEach(function (k) { t.fx[k] = p[k]; });
-    if (AC) { delayNode.delayTime.value = t.fx.delTime / 1000; delayFbGain.gain.value = t.fx.delFb / 100; if (chains[t.id]) applyFxToChain(t, chains[t.id]); }
-    syncFxPanel();
-    setStatus("Preset set on " + t.name + ": " + b.textContent + ". Hit play to hear it.");
+var FX_MINE_SEED = [
+  { name: "new glo sound", fx: { high: 4, mid: 1, comp: 30, rev: 25, revType: "shimmer", modType: "chorus", modAmt: 35 } },
+  { name: "Problems New Glow Sound", fx: { high: 5, comp: 35, rev: 30, revType: "shimmer", modType: "ensemble", modAmt: 40, del: 15 } },
+  { name: "Bright Boom", fx: { low: 3, high: 5, comp: 45, rev: 20, satType: "exciter", satAmt: 30 } },
+  { name: "Choir Libs", fx: { rev: 45, revType: "space", modType: "ensemble", modAmt: 50, width: 40 } },
+  { name: "Vocal Octaver 8bfr", fx: { modType: "doubler", modAmt: 60, rev: 20, comp: 25, high: 2 } },
+  { name: "Bumps Everytime", fx: { low: 5, comp: 50, compType: "fbk", satType: "toasty", satAmt: 35 } },
+  { name: "shooting1", fx: { comp: 40, rev: 15, del: 20, high: 2 } }
+];
+function fxLoadJson(key, fallback) {
+  try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+}
+function fxSaveJson(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+function fxFavs() { return fxLoadJson("8bfrFxFavs", []); }
+function fxMineSaved() { return fxLoadJson("8bfrFxMine", {}); }
+function fxAllPresets(cat) {
+  if (cat === "mine") {
+    var saved = fxMineSaved(), out = FX_MINE_SEED.slice();
+    Object.keys(saved).forEach(function (n) { out.push({ name: n, fx: saved[n], user: true }); });
+    return out;
+  }
+  if (cat === "favorites") {
+    var favs = fxFavs(), res = [];
+    FX_CATS.forEach(function (ct) {
+      if (ct.id === "favorites" || ct.id === "mine") return;
+      fxAllPresets(ct.id).forEach(function (p) { if (favs.indexOf(ct.id + "|" + p.name) >= 0) res.push(p); });
+    });
+    fxAllPresets("mine").forEach(function (p) { if (favs.indexOf("mine|" + p.name) >= 0) res.push(p); });
+    return res;
+  }
+  return FX_LIB[cat] || [];
+}
+function fxFindCatOf(name) {
+  var found = "recommended";
+  FX_CATS.forEach(function (ct) {
+    if (ct.id === "favorites") return;
+    fxAllPresets(ct.id).forEach(function (p) { if (p.name === name) found = ct.id; });
+  });
+  return found;
+}
+function renderFxPresets() {
+  var tabs = document.getElementById("fxTabs"), list = document.getElementById("fxPresetList");
+  if (!tabs || !list) return;
+  tabs.innerHTML = FX_CATS.map(function (ct) {
+    return '<button data-fxtab="' + ct.id + '" class="' + (fxTab === ct.id ? "sel" : "") + '">' + ct.name + '</button>';
+  }).join("");
+  tabs.querySelectorAll("button").forEach(function (b) {
+    b.addEventListener("click", function () { fxTab = this.getAttribute("data-fxtab"); renderFxPresets(); });
+  });
+  var favs = fxFavs();
+  var presets = fxAllPresets(fxTab);
+  if (!presets.length) {
+    list.innerHTML = '<div class="fxEmpty">' + (fxTab === "favorites" ? "No favorites yet - tap the star on any preset." : "Nothing here yet.") + '</div>';
+    return;
+  }
+  list.innerHTML = presets.map(function (p, i) {
+    var catOf = fxTab === "favorites" ? fxFindCatOf(p.name) : fxTab;
+    var isFav = favs.indexOf(catOf + "|" + p.name) >= 0;
+    return '<div class="fxPresetRow"><button class="fxPresetName" data-fxpidx="' + i + '">' + fxEsc(p.name) + '</button>'
+      + '<button class="fxStar' + (isFav ? " on" : "") + '" data-fxstar="' + fxEsc(catOf + "|" + p.name) + '">' + (isFav ? "&#9733;" : "&#9734;") + '</button>'
+      + (p.user ? '<button class="fxDel" data-fxdel="' + fxEsc(p.name) + '">x</button>' : "") + '</div>';
+  }).join("");
+  list.querySelectorAll(".fxPresetName").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var t = selTrack(); if (!t) { setStatus("Pick a track first."); return; }
+      var p = fxAllPresets(fxTab)[parseInt(this.getAttribute("data-fxpidx"), 10)];
+      if (p) applyFxObject(t, p.fx, p.name);
+    });
+  });
+  list.querySelectorAll(".fxStar").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var key = this.getAttribute("data-fxstar"), f = fxFavs(), i = f.indexOf(key);
+      if (i >= 0) f.splice(i, 1); else f.push(key);
+      fxSaveJson("8bfrFxFavs", f); renderFxPresets();
+    });
+  });
+  list.querySelectorAll(".fxDel").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var saved = fxMineSaved();
+      delete saved[this.getAttribute("data-fxdel")];
+      fxSaveJson("8bfrFxMine", saved); renderFxPresets();
+    });
+  });
+}
+function applyFxObject(t, obj, label) {
+  t.fx = mergeFx(obj || {});
+  fxApplyLive(t);
+  scheduleAutosave();
+  syncFxPanel();
+  setStatus("Preset set on " + t.name + ": " + label + ". Hit play to hear it.");
+}
+document.getElementById("btnFxCreate").addEventListener("click", function () {
+  var t = selTrack(); if (!t) { setStatus("Pick a track first."); return; }
+  var n = prompt("Name your preset:");
+  if (!n) return;
+  n = n.trim().slice(0, 40); if (!n) return;
+  var saved = fxMineSaved();
+  saved[n] = mergeFx(t.fx);
+  fxSaveJson("8bfrFxMine", saved);
+  fxTab = "mine"; renderFxPresets();
+  setStatus("Saved to My Presets: " + n);
+});
+/* ================= FX: clamp + keyword engine (AI fallback) ================= */
+var FX_ENUMS = {
+  compType: ["digi", "opto", "fbk", "compander", "gtr"], eqMode: ["3band", "graphic"],
+  revType: ["studio", "vocal", "space", "spring", "univerb", "room", "shimmer"],
+  delType: ["d", "filter", "pingpong"],
+  modType: ["", "chorus", "ensemble", "dimension", "phase45", "phase72", "vibe", "rotary", "trem", "autopan", "autofilt", "autowah", "doubler"],
+  distType: ["", "driver", "valve", "delta", "buzz", "fuzzscr", "puff", "distpp", "mouse", "metal", "crush", "bandit"],
+  satType: ["", "tape", "exciter", "toasty", "dirty"], ampType: ["", "guitar", "cab", "multipro", "multicab"],
+  limType: ["", "clean", "vintage", "1176"], gaterRate: ["4", "8", "16"]
+};
+var FX_RANGES = {
+  low: [-15, 15], mid: [-15, 15], high: [-15, 15], comp: [0, 100], rev: [0, 100], del: [0, 100],
+  delTime: [30, 900], delFb: [0, 70], delFilt: [0, 100], mbComp: [0, 100], limAmt: [0, 100],
+  modAmt: [0, 100], modRate: [0, 100], distAmt: [0, 100], satAmt: [0, 100], ampAmt: [0, 100],
+  gate: [0, 100], deess: [0, 100], enh: [0, 100], gater: [0, 100], pump: [0, 100], width: [-100, 100],
+  okBright: [0, 100], okBass: [0, 100], okEcho: [0, 100], okRoom: [0, 100], okPunch: [0, 100],
+  okLevel: [0, 100], okDirty: [0, 100], okToasty: [0, 100],
+  boostBass: [0, 100], boostTreble: [0, 100], boostPres: [0, 100], boostWarm: [0, 100]
+};
+function clampFx(raw) {
+  var out = {};
+  if (!raw || typeof raw !== "object") return out;
+  Object.keys(FX_RANGES).forEach(function (k) {
+    var v = parseFloat(raw[k]);
+    if (isFinite(v)) out[k] = Math.max(FX_RANGES[k][0], Math.min(FX_RANGES[k][1], v));
+  });
+  Object.keys(FX_ENUMS).forEach(function (k) {
+    if (typeof raw[k] === "string" && FX_ENUMS[k].indexOf(raw[k]) >= 0) out[k] = raw[k];
+  });
+  if (Array.isArray(raw.geq)) {
+    out.geq = raw.geq.slice(0, 7).map(function (v) { v = parseFloat(v); return isFinite(v) ? Math.max(-15, Math.min(15, v)) : 0; });
+    while (out.geq.length < 7) out.geq.push(0);
+  }
+  return out;
+}
+function fxFromKeywords(text) {
+  var s = " " + String(text || "").toLowerCase() + " ", fx = { comp: 30, rev: 15 }, hits = [];
+  function has(w) { return s.indexOf(w) >= 0; }
+  function add(w, patch, label) { if (has(w)) { Object.keys(patch).forEach(function (k) { fx[k] = patch[k]; }); hits.push(label); } }
+  add("warm", { low: 3, high: -2, satType: "toasty", satAmt: 35 }, "warm");
+  add("bright", { high: 5, satType: "exciter", satAmt: 30 }, "bright");
+  add("crisp", { high: 4, comp: 40, enh: 40 }, "crisp");
+  add("dark", { high: -5, low: 3 }, "dark");
+  add("deep", { low: 5, rev: 25, revType: "univerb" }, "deep");
+  add("punch", { comp: 60, compType: "fbk", okPunch: 60, limType: "clean", limAmt: 45 }, "punchy");
+  add("soft", { comp: 25, compType: "opto", rev: 22 }, "soft");
+  add("smooth", { comp: 30, compType: "opto", rev: 18, satType: "toasty", satAmt: 20 }, "smooth");
+  add("echo", { del: 40, delFb: 35 }, "echo");
+  add("space", { rev: 55, revType: "space" }, "spacey");
+  add("huge", { rev: 50, revType: "space", width: 35 }, "huge");
+  add("big", { rev: 40, width: 30, comp: 40 }, "big");
+  add("vintage", { satType: "tape", satAmt: 45, high: -3, revType: "spring", rev: 18 }, "vintage");
+  add("lo-fi", { satType: "tape", satAmt: 55, high: -4, low: -1, distType: "crush", distAmt: 15 }, "lo-fi");
+  add("lofi", { satType: "tape", satAmt: 55, high: -4, low: -1, distType: "crush", distAmt: 15 }, "lo-fi");
+  add("clean", { comp: 30, high: 2, rev: 12, satType: "", distType: "" }, "clean");
+  add("wide", { width: 55, modType: "chorus", modAmt: 35 }, "wide");
+  add("grit", { satType: "dirty", satAmt: 50 }, "gritty");
+  add("dirty", { satType: "dirty", satAmt: 45 }, "dirty");
+  add("radio", { mid: 4, low: -6, high: 2, comp: 60, limType: "clean", limAmt: 40 }, "radio");
+  add("phone", { low: -9, mid: 5, high: -6, comp: 55 }, "phone");
+  add("telephone", { low: -9, mid: 5, high: -6, comp: 55 }, "phone");
+  add("underwater", { high: -7, rev: 40, revType: "univerb", modType: "autofilt", modAmt: 60 }, "underwater");
+  add("dream", { rev: 50, revType: "shimmer", modType: "chorus", modAmt: 45, del: 25 }, "dreamy");
+  add("rap", { comp: 48, high: 3, del: 12, gate: 20 }, "rap");
+  add("choir", { modType: "ensemble", modAmt: 55, rev: 40, revType: "space", width: 40 }, "choir");
+  add("guitar", { ampType: "guitar", ampAmt: 55, distType: "driver", distAmt: 35 }, "guitar");
+  add("metal", { ampType: "multipro", ampAmt: 70, distType: "metal", distAmt: 55 }, "metal");
+  add("fuzz", { distType: "buzz", distAmt: 60 }, "fuzz");
+  add("shimmer", { rev: 50, revType: "shimmer" }, "shimmer");
+  add("spring", { rev: 35, revType: "spring" }, "spring");
+  add("hall", { rev: 55, revType: "vocal" }, "hall");
+  add("room", { rev: 25, revType: "room" }, "room");
+  var name = hits.length ? ("Offline: " + hits.slice(0, 3).join(" + ")) : "Offline Studio";
+  return { name: name, fx: clampFx(fx) };
+}
+/* ================= AI FX PRESET GENERATOR ================= */
+var lastAiFx = null;
+document.getElementById("btnAiFxOpen").addEventListener("click", function () {
+  document.getElementById("aiFxSaveRow").style.display = "none";
+  document.getElementById("aiFxStatus").textContent = "";
+  openSheet("sheetAiFx");
+});
+document.getElementById("aiFxClose").addEventListener("click", function () { closeSheet("sheetAiFx"); });
+document.getElementById("aiFxPrompt").addEventListener("input", function () {
+  document.getElementById("aiFxCount").textContent = this.value.length + "/260";
+});
+function aiGenerateFx(promptText) {
+  var sys = "You are an audio effects designer for a recording app. Reply with ONLY a JSON object, no other text, no markdown. Fields (all optional): name (short preset name), low, mid, high (-15 to 15), comp (0-100), compType (digi, opto, fbk, compander, gtr), rev (0-100), revType (studio, vocal, space, spring, univerb, room, shimmer), del (0-100), delTime (30-900), delFb (0-70), delType (d, filter, pingpong), delFilt (0-100), mbComp (0-100), limType (clean, vintage, 1176), limAmt (0-100), modType (chorus, ensemble, dimension, phase45, phase72, vibe, rotary, trem, autopan, autofilt, autowah, doubler), modAmt (0-100), modRate (0-100), distType (driver, valve, delta, buzz, fuzzscr, puff, distpp, mouse, metal, crush, bandit), distAmt (0-100), satType (tape, exciter, toasty, dirty), satAmt (0-100), ampType (guitar, cab, multipro, multicab), ampAmt (0-100), gate (0-100), deess (0-100), enh (0-100), gater (0-100), pump (0-100), width (-100 to 100), boostBass, boostTreble, boostPres, boostWarm (0-100). Build a complete FX chain that matches the description.";
+  return fetch("https://8bfr-api.vercel.app/api/openai", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "system", content: sys }, { role: "user", content: promptText }], tier: "nano", max_tokens: 500 })
+  }).then(function (r) { return r.json(); }).then(function (data) {
+    if (!data || data.error || !data.text) throw new Error("ai route failed");
+    var m = String(data.text).match(/\{[\s\S]*\}/);
+    if (!m) throw new Error("no json");
+    var obj = JSON.parse(m[0]);
+    var fx = clampFx(obj);
+    if (!Object.keys(fx).length) throw new Error("empty fx");
+    var nm = (typeof obj.name === "string" && obj.name.trim()) ? obj.name.trim().slice(0, 40) : "AI Preset";
+    return { name: nm, fx: fx };
+  });
+}
+document.getElementById("btnAiFxGo").addEventListener("click", function () {
+  var t = selTrack();
+  var promptText = document.getElementById("aiFxPrompt").value.trim();
+  var status = document.getElementById("aiFxStatus");
+  if (!t) { status.textContent = "Pick a track first, then generate."; return; }
+  if (!promptText) { status.textContent = "Describe the sound first."; return; }
+  status.textContent = "Thinking...";
+  document.getElementById("aiFxSaveRow").style.display = "none";
+  aiGenerateFx(promptText).then(function (res) {
+    lastAiFx = res;
+    applyFxObject(t, res.fx, res.name);
+    status.textContent = "Generated: " + res.name;
+    document.getElementById("aiFxSaveRow").style.display = "";
+  }).catch(function () {
+    var res = fxFromKeywords(promptText);
+    lastAiFx = res;
+    applyFxObject(t, res.fx, res.name);
+    status.textContent = "AI was unreachable - used offline match: " + res.name;
+    document.getElementById("aiFxSaveRow").style.display = "";
   });
 });
-
+document.getElementById("btnAiFxSave").addEventListener("click", function () {
+  if (!lastAiFx) return;
+  var saved = fxMineSaved();
+  saved[lastAiFx.name] = mergeFx(lastAiFx.fx);
+  fxSaveJson("8bfrFxMine", saved);
+  document.getElementById("aiFxStatus").textContent = "Saved to My Presets: " + lastAiFx.name;
+  document.getElementById("aiFxSaveRow").style.display = "none";
+  fxTab = "mine"; renderFxPresets();
+});
+/* ================= LIVE POLISH DRIVER (noise gate + deesser) ================= */
+var gateHold = {};
+setInterval(function () {
+  if (!AC || !project) return;
+  var td = new Float32Array(2048), fd = new Uint8Array(1024);
+  var now = AC.currentTime;
+  project.tracks.forEach(function (track) {
+    var ch = chains[track.id]; if (!ch) return;
+    var fx = track.fx;
+    var gt = fx.gate || 0;
+    if (fx.compType === "compander" && fx.comp > 0) gt = Math.max(gt, fx.comp * 0.35);
+    if (gt > 0) {
+      ch.preAn.getFloatTimeDomainData(td);
+      var sum = 0, i;
+      for (i = 0; i < td.length; i++) sum += td[i] * td[i];
+      var rms = Math.sqrt(sum / td.length);
+      var th = Math.pow(10, (-50 + gt * 0.38) / 20);
+      var st = gateHold[track.id] || 0;
+      if (rms > th) st = 5; else if (st > 0) st--;
+      gateHold[track.id] = st;
+      ch.gateGain.gain.setTargetAtTime(st > 0 ? 1 : 0, now, st > 0 ? 0.004 : 0.03);
+    }
+    if (fx.deess > 0) {
+      ch.preAn.getByteFrequencyData(fd);
+      var binHz = (AC.sampleRate / 2) / fd.length;
+      var sib = 0, sibN = 0, body = 0, bodyN = 0, j, hz;
+      for (j = 0; j < fd.length; j++) {
+        hz = j * binHz;
+        if (hz >= 5000 && hz <= 8000) { sib += fd[j]; sibN++; }
+        else if (hz >= 300 && hz <= 3000) { body += fd[j]; bodyN++; }
+      }
+      var ratio = sibN && bodyN ? (sib / sibN) / ((body / bodyN) + 1) : 0;
+      var cut = ratio > 0.55 ? Math.min(12, (ratio - 0.55) * 22) * (fx.deess / 100) : 0;
+      ch.deess.gain.setTargetAtTime(-cut, now, 0.015);
+    } else if (ch.deess.gain.value !== 0) {
+      ch.deess.gain.setTargetAtTime(0, now, 0.03);
+    }
+  });
+}, 70);
+/* ================= VISUAL EQ (live spectrum in the FX panel) ================= */
+setInterval(function () {
+  var cv = document.getElementById("fxSpec");
+  if (!cv || !cv.offsetParent) return;
+  var ctx2 = cv.getContext("2d");
+  var W = cv.width, H = cv.height;
+  ctx2.fillStyle = "#141416"; ctx2.fillRect(0, 0, W, H);
+  var t = selTrack();
+  if (!t || !AC || !chains[t.id]) {
+    ctx2.fillStyle = "#55555c"; ctx2.font = "12px sans-serif";
+    ctx2.fillText("Play something to see the live spectrum", 10, H / 2 + 4);
+    return;
+  }
+  var an = chains[t.id].analyser;
+  var data = new Uint8Array(an.frequencyBinCount);
+  an.getByteFrequencyData(data);
+  var bars = 42, bw = W / bars;
+  for (var b = 0; b < bars; b++) {
+    var frac = b / bars;
+    var idx = Math.floor(Math.pow(frac, 2.1) * data.length * 0.72) + 1;
+    var v = data[Math.min(idx, data.length - 1)] / 255;
+    var bh = Math.max(2, v * (H - 8));
+    ctx2.fillStyle = v > 0.85 ? "#e8590c" : "#f5c542";
+    ctx2.fillRect(b * bw + 1, H - bh, bw - 2, bh);
+  }
+}, 90);
 /* ============================== GUITAR / BASS TRACKS ============================== */
 function addPresetTrack(name, colorIdx, fxPatch, msg) {
   document.getElementById("sheetNewTrack").classList.remove("on");
@@ -2407,7 +3501,7 @@ document.getElementById("btnTrackDelete").addEventListener("click", function () 
   if (!t) return;
   if (!confirm("Delete track '" + t.name + "' and its clips from this song?")) return;
   pushUndo();
-  if (AC && chains[t.id]) { try { chains[t.id].input.disconnect(); chains[t.id].analyser.disconnect(); } catch (e) {} delete chains[t.id]; }
+  if (AC && chains[t.id]) { disconnectChain(chains[t.id]); delete chains[t.id]; }
   project.tracks = project.tracks.filter(function (x) { return x.id !== t.id; });
   if (selTrackId === t.id) selTrackId = project.tracks.length ? project.tracks[0].id : null;
   selClipId = null;
