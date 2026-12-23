@@ -31,13 +31,13 @@
   <header class="px-4 py-4" style="background:rgba(15,0,30,0.9);border-bottom:1px solid rgba(124,58,237,0.5);position:sticky;top:0;z-index:100;">
     <div class="max-w-4xl mx-auto flex items-center justify-between">
       <a href="profile.html" style="color:#a855f7;font-weight:600;text-decoration:none;">← Profile</a>
-      <h1 class="text-xl font-extrabold">💰 Earnings & Donations</h1>
+      <h1 class="text-xl font-extrabold">💰 Earnings</h1>
       <div style="width:80px;"></div>
     </div>
   </header>
 
   <div class="max-w-4xl mx-auto px-4 mt-5">
-    <!-- FEE SUMMARY -->
+    <!-- SALES SUMMARY -->
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.5rem;margin-bottom:2rem;">
       <div class="stat-box">
         <div class="stat-value" id="totalEarnings">$0.00</div>
@@ -45,24 +45,19 @@
       </div>
       
 
-      <div class="stat-box">
-        <div class="stat-value" style="color:#4ade80;" id="feesPaid">$0.00</div>
-        <div class="stat-label">Donations Sent</div>
-      </div>
-      
+
       <div class="stat-box" style="border-color:rgba(251,191,36,0.4);">
         <div class="stat-value" style="color:#fbbf24;" id="pendingConfirm">0</div>
         <div class="stat-label">Pending Confirmation</div>
       </div>
     </div>
 
-    <!-- PLATFORM FEE INFO -->
+    <!-- HOW IT WORKS -->
     <div class="card" style="background:rgba(124,58,237,0.1);border-color:rgba(124,58,237,0.4);">
       <h3 style="font-size:1rem;font-weight:700;margin-bottom:0.75rem;color:#a855f7;">💡 How It Works (2-Step Verification)</h3>
       <p style="font-size:0.9rem;line-height:1.6;color:rgba(234,230,255,0.9);">
-        <strong>Step 1:</strong> Buyer claims they sent payment. Check your PayPal and click "Confirm Payment Received".<br>
-        <strong>Step 2:</strong> After confirming, buyer can download. You keep 100% of the sale - 8BFR takes no cut. If you want to support the platform, you can send a voluntary donation of any amount to: <strong style="background:rgba(0,0,0,0.3);padding:0.25rem 0.5rem;border-radius:4px;color:#00d9ff;">8bfr.music@gmail.com</strong><br>
-        <strong>No fees, ever:</strong> Donations are always optional and never affect your selling privileges or your music section.
+        <strong>Step 1:</strong> The buyer pays you directly on PayPal and claims the payment here.<br>
+        <strong>Step 2:</strong> Check your PayPal, then click "Confirm Payment Received" on the sale below - that unlocks the buyer's download. You keep 100% of every sale - 8BFR takes no cut.
       </p>
     </div>
 
@@ -126,32 +121,22 @@
 
         // Calculate totals
         let totalReceived = 0;
-        let feesOwed = 0;
-        let feesPaid = 0;
         let pendingConfirm = 0;
 
         if (payouts && payouts.length > 0) {
           payouts.forEach(p => {
             const saleAmount = parseFloat(p.total_amount) || 0;
-            const platformFee = parseFloat(p.platform_amount) || 0;
             const paymentConfirmed = p.song_purchases ? p.song_purchases.payment_confirmed : false;
-            
+
             if (paymentConfirmed) {
               totalReceived += saleAmount;
             } else {
               pendingConfirm += 1;
             }
-            
-            if (p.platform_fee_paid) {
-              feesPaid += platformFee;
-            } else {
-              feesOwed += platformFee;
-            }
           });
         }
 
         document.getElementById('totalEarnings').textContent = '$' + totalReceived.toFixed(2);
-        document.getElementById('feesPaid').textContent = '$' + feesPaid.toFixed(2);
         document.getElementById('pendingConfirm').textContent = pendingConfirm;
 
         if (!payouts || payouts.length === 0) {
@@ -166,7 +151,6 @@
             ? new Date(p.song_purchases.purchased_at).toLocaleDateString()
             : new Date(p.created_at).toLocaleDateString();
           
-          const platformFee = parseFloat(p.platform_amount) || 0;
           const saleAmount = parseFloat(p.total_amount) || 0;
           const purchaseId = p.song_purchases ? p.song_purchases.id : null;
           const paymentConfirmed = p.song_purchases ? p.song_purchases.payment_confirmed : false;
@@ -177,10 +161,6 @@
             paymentBadge = '<span class="status-badge status-pending">⏳ NEEDS CONFIRMATION</span>';
           }
           
-          const feeBadge = p.platform_fee_paid 
-            ? '<span class="status-badge status-paid">Donation Sent</span>'
-            : '<span class="status-badge status-pending">No Donation</span>';
-
           // Action buttons
           let actionButton = '';
           let warningNote = '';
@@ -188,8 +168,6 @@
           if (!paymentConfirmed && purchaseId) {
             actionButton = `<button class="btn btn-success" onclick="confirmPayment('${purchaseId}')" style="margin-top:0.5rem;font-size:0.8rem;background:#00ff88;">✅ Confirm Payment Received</button>`;
             warningNote = '<div style="font-size:0.75rem;color:#fbbf24;margin-top:0.25rem;">⚠️ Check your PayPal before confirming!</div>';
-          } else if (!p.platform_fee_paid) {
-            actionButton = `<button class="btn btn-success" onclick="markFeePaid('${p.id}', ${platformFee})" style="margin-top:0.5rem;font-size:0.8rem;">Donate to 8BFR (Optional)</button>`;
           }
 
           return `
@@ -198,19 +176,18 @@
                 <div style="font-weight:700;font-size:1rem;margin-bottom:0.5rem;">
                   ${songTitle}
                   ${paymentBadge}
-                  ${feeBadge}
                 </div>
                 <div style="font-size:0.85rem;color:rgba(168,85,247,0.8);margin-bottom:0.25rem;">
                   Buyer: ${buyerEmail} • ${purchaseDate}
                 </div>
                 <div style="font-size:0.75rem;color:rgba(168,85,247,0.5);">
-                  Sale: $${saleAmount.toFixed(2)} (you keep 100%) • Donations of any amount are appreciated
+                  Sale: $${saleAmount.toFixed(2)} - you keep 100%
                 </div>
                 ${warningNote}
               </div>
               <div style="text-align:right;">
-                <div style="font-size:1.3rem;font-weight:700;color:${p.platform_fee_paid ? '#4ade80' : '#fbbf24'};margin-bottom:0.25rem;">
-                  ${p.platform_fee_paid ? '✓' : ''} $${saleAmount.toFixed(2)}
+                <div style="font-size:1.3rem;font-weight:700;color:${paymentConfirmed ? '#4ade80' : '#fbbf24'};margin-bottom:0.25rem;">
+                  ${paymentConfirmed ? '✓' : ''} $${saleAmount.toFixed(2)}
                 </div>
                 <div style="font-size:0.7rem;color:rgba(168,85,247,0.6);margin-bottom:0.5rem;">
                   You keep 100% of this sale
@@ -249,27 +226,6 @@
       }
     };
 
-    window.markFeePaid = async function(payoutId, amount) {
-      if (!confirm(`Confirm you sent a donation to 8bfr.music@gmail.com via PayPal? Thank you for supporting 8BFR.`)) return;
-
-      try {
-        const { error } = await db.from('artist_payouts')
-          .update({
-            platform_fee_paid: true,
-            platform_fee_paid_at: new Date().toISOString()
-          })
-          .eq('id', payoutId);
-
-        if (error) throw error;
-
-        alert('✓ Donation recorded - thank you for supporting 8BFR!');
-        loadPayouts(currentUser.id);
-
-      } catch (err) {
-        console.error('Donation error:', err);
-        alert('Error: ' + err.message);
-      }
-    };
   });
   </script>
 </body>
