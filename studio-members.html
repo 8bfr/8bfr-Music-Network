@@ -276,22 +276,48 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (function () {
+  var done = false;
+  function open() { if (done) return; done = true; var v = document.getElementById('gateVeil'); if (v) v.remove(); }
+  function deny() { if (done) return; done = true; location.href = 'login.html?return=studio-members.html'; }
+  // Fast path: a valid, unexpired session token stored by the site sign-in.
   try {
-    var sb = window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co', 'sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');
-    sb.auth.getSession().then(function (res) {
-      var session = res && res.data ? res.data.session : null;
-      if (!session) { location.href = 'login.html?return=studio-members.html'; return; }
-    }).catch(function (e) { console.error('Gate error:', e); });
-  } catch (e) { console.error('Gate error:', e); }
+    var raw = localStorage.getItem('sb-hbyoilmzlmqnapwodfxh-auth-token');
+    if (raw) {
+      var s = JSON.parse(raw);
+      var exp = (s && s.expires_at) ? s.expires_at * 1000 : 0;
+      if (s && s.access_token && exp > Date.now()) { open(); return; }
+    }
+  } catch (e) {}
+  // Slow path: let the supabase-js client check and refresh the session.
+  var tries = 0;
+  var iv = setInterval(function () {
+    tries++;
+    if (window.supabase) {
+      clearInterval(iv);
+      try {
+        var sb = window.supabase.createClient('https://hbyoilmzlmqnapwodfxh.supabase.co', 'sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y');
+        sb.auth.getSession().then(function (res) {
+          var session = res && res.data ? res.data.session : null;
+          if (session) { open(); } else { deny(); }
+        }).catch(function () { deny(); });
+      } catch (e) { deny(); }
+    } else if (tries > 50) { clearInterval(iv); deny(); }
+  }, 100);
+  // Fail closed: no proven session within 6 seconds means the login page.
+  setTimeout(function () { if (!done) deny(); }, 6000);
 })();
 </script>
 </head>
 <body>
 
+<div id="gateVeil" style="position:fixed;inset:0;background:#0b0b0f;z-index:9999;display:flex;align-items:center;justify-content:center;color:#fff;text-align:center;padding:24px;">
+  <div><div style="font-size:20px;font-weight:700;">8BFR Studio</div><div style="margin-top:8px;color:#98989f;font-size:14px;">Checking your sign-in...</div></div>
+</div>
+
 <!-- ================= HOME ================= -->
 <div id="viewHome" class="view on">
   <h1><span>8BFR</span> Studio</h1>
-  <div class="sub">Your recording studio. Free forever - no membership, no paywall.</div>
+  <div class="sub">Your recording studio. Free for every member - no paywall.</div>
   <button class="bigCard" id="homeNew">Start New Project</button>
   <div class="cardRow">
     <button class="halfCard" id="homeImport"><span class="ic">+</span>Import File</button>
