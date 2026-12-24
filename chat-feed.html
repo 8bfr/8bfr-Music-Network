@@ -102,6 +102,29 @@ async function init(){
   loadFeed();
 }
 
+// Upload a file to the 8bfr-media GitHub repo (via the media-commit
+// API route, staged through the Supabase temp-uploads bucket) and
+// return the public github.io URL. Throws on failure.
+async function uploadToGitHub(file,repo,destPath){
+  var s=await db.auth.getSession();
+  var sess=s.data&&s.data.session;
+  if(!sess)throw new Error('Not logged in');
+  var base=String(destPath||'').split('/').pop()||('file-'+Date.now());
+  var stage='staging/'+sess.user.id+'/'+Date.now()+'-'+base;
+  var up=await db.storage.from('temp-uploads').upload(stage,file,{contentType:file.type||'application/octet-stream',upsert:false});
+  if(up.error)throw new Error(up.error.message);
+  try{
+    var res=await fetch('https://8bfr-api.vercel.app/api/media-commit',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sess.access_token},body:JSON.stringify({tempPath:stage,repo:repo,destPath:destPath,contentType:file.type||''})});
+    var data={};
+    try{data=await res.json();}catch(e){}
+    if(!res.ok||!data.url)throw new Error(data.error||('Upload failed ('+res.status+')'));
+    return data.url;
+  }catch(e){
+    try{await db.storage.from('temp-uploads').remove([stage]);}catch(e2){}
+    throw e;
+  }
+}
+
 async function handleFile(input){
   if(!input.files||!input.files[0])return;
   var file=input.files[0];
@@ -109,10 +132,8 @@ async function handleFile(input){
   var btn=document.getElementById('postBtn');btn.disabled=true;btn.textContent='Uploading...';
   try{
     var ext=file.name.split('.').pop().toLowerCase();
-    var path=currentUser.id+'/chatapp/'+Date.now()+'.'+ext;
-    var r=await db.storage.from('media').upload(path,file,{contentType:file.type,upsert:true});
-    if(r.error)throw r.error;
-    uploadedUrl=db.storage.from('media').getPublicUrl(path).data.publicUrl;
+    var path=currentUser.id+'/posts/'+Date.now()+'.'+ext;
+    uploadedUrl=await uploadToGitHub(file,'media',path);
     uploadedType=file.type.startsWith('video')?'video':'image';
     var pv=document.getElementById('preview');
     pv.style.display='block';

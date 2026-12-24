@@ -1405,7 +1405,7 @@
     try{
       // Upload cover art
       var cu=null;
-      if(cf){var ce=cf.name.split('.').pop();var cp=currentUser.id+'/covers/'+Date.now()+'.'+ce;var cr=await db.storage.from('media').upload(cp,cf,{contentType:cf.type});if(cr.error)throw new Error('Cover upload failed: '+cr.error.message);cu=db.storage.from('media').getPublicUrl(cp).data.publicUrl;}
+      if(cf){var ce=cf.name.split('.').pop();var cp=currentUser.id+'/covers/'+Date.now()+'.'+ce;try{cu=await window.uploadToGitHub(cf,'media',cp);}catch(cErr){throw new Error('Cover upload failed: '+cErr.message);}}
 
       // Upload license files (beats only — one per type)
       var licenses={};
@@ -1419,8 +1419,7 @@
             var licFile=licInput.files[0];
             var licExt=licFile.name.split('.').pop();
             var licPath=currentUser.id+'/licenses/'+Date.now()+'-'+lt+'.'+licExt;
-            var licRes=await db.storage.from('songs').upload(licPath,licFile,{contentType:licFile.type});
-            if(!licRes.error) licenses[lt]=db.storage.from('songs').getPublicUrl(licPath).data.publicUrl;
+            try{licenses[lt]=await window.uploadToGitHub(licFile,'songs',licPath);}catch(licErr){console.log('License upload:',licErr);}
           }
         }
       }
@@ -1428,9 +1427,7 @@
       // Upload first track
       n.innerHTML='<span style="color:#a855f7;">Uploading audio…</span>';
       var ext=af.name.split('.').pop();var ap=currentUser.id+'/songs/'+Date.now()+'-'+af.name.replace(/[^a-zA-Z0-9.-]/g,'-');
-      var ur=await db.storage.from('songs').upload(ap,af,{contentType:af.type});
-      if(ur.error)throw new Error(ur.error.message);
-      var su=db.storage.from('songs').getPublicUrl(ap).data.publicUrl;
+      var su=await window.uploadToGitHub(af,'songs',ap);
 
       var songType=_uploadMode==='album'?'album':'single';
       var hasLicenses=Object.keys(licenses).length>0;
@@ -1476,9 +1473,7 @@
           var wmBlob=await WM.watermarkBeat(af,{onProgress:function(p){n.innerHTML='<span style="color:#a855f7;">Watermarking beat... '+p+'%</span>';}});
           var wmName=af.name.replace(/[^a-zA-Z0-9.-]/g,'-').replace(/\.mp3$/i,'')+'-watermarked.mp3';
           var wmPath=currentUser.id+'/songs/'+Date.now()+'-'+wmName;
-          var wmUp=await db.storage.from('songs').upload(wmPath,wmBlob,{contentType:'audio/mpeg'});
-          if(wmUp.error)throw new Error(wmUp.error.message);
-          var wmUrl=db.storage.from('songs').getPublicUrl(wmPath).data.publicUrl;
+          var wmUrl=await window.uploadToGitHub(wmBlob,'songs',wmPath,'audio/mpeg');
           var wmUpd=await db.from('songs').update({watermarked_url:wmUrl}).eq('id',ir.data.id);
           if(wmUpd.error)throw new Error(wmUpd.error.message);
           n.innerHTML='<span style="color:#4ade80;">Beat watermarked!</span>';
@@ -1494,9 +1489,8 @@
           n.innerHTML='<span style="color:#a855f7;">Uploading track '+(fi+2)+'/'+(extraFiles.length+1)+'…</span>';
           var eExt=ef.name.split('.').pop();
           var ePath=currentUser.id+'/songs/'+Date.now()+'-'+ef.name.replace(/[^a-zA-Z0-9.-]/g,'-');
-          var eUr=await db.storage.from('songs').upload(ePath,ef,{contentType:ef.type});
-          if(eUr.error){console.error('Track upload error:',eUr.error);continue;}
-          var eSu=db.storage.from('songs').getPublicUrl(ePath).data.publicUrl;
+          var eSu;
+          try{eSu=await window.uploadToGitHub(ef,'songs',ePath);}catch(eErr){console.error('Track upload error:',eErr);continue;}
           var trackTitle=ef.name.replace(/\.[^/.]+$/,'').replace(/[-_]/g,' ');
           await db.from('songs').insert({
             title:albumName+' - '+trackTitle, artist:artist||profileData?.display_name||'',

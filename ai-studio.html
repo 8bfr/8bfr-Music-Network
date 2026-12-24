@@ -1349,10 +1349,11 @@ function guessImageExt(file){
   return 'jpg';
 }
 
-// Uploads a photo to the site's public media bucket so it can be passed as a
-// reference image to Pollinations' Kontext (image-to-image) model, which
-// needs a public URL rather than raw file bytes. Reuses the site-wide
-// Supabase client scripts.js already sets up, if one exists.
+// Uploads a photo to the site's GitHub media repo (via uploadToGitHub in
+// scripts.js) so it can be passed as a reference image to Pollinations'
+// Kontext (image-to-image) model, which needs a public URL rather than
+// raw file bytes. Reuses the site-wide Supabase client scripts.js
+// already sets up, if one exists, for the session and staging upload.
 async function uploadImageForKontext(file){
   var client=window._8bfrSupabaseClient;
   if(!client){
@@ -1360,11 +1361,15 @@ async function uploadImageForKontext(file){
     window._8bfrSupabaseClient=client;
   }
   var ext=guessImageExt(file);
-  var path='ai-studio/covers/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
-  var uploadRes=await client.storage.from('media').upload(path,file);
-  if(uploadRes.error)throw new Error('Photo upload failed: '+uploadRes.error.message);
-  var pub=client.storage.from('media').getPublicUrl(path);
-  return pub.data.publicUrl;
+  var sessRes=await client.auth.getSession();
+  var sess=sessRes&&sessRes.data?sessRes.data.session:null;
+  if(!sess)throw new Error('Photo upload failed: not logged in');
+  var destPath=sess.user.id+'/ai-studio/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+  try{
+    return await window.uploadToGitHub(file,'media',destPath);
+  }catch(upErr){
+    throw new Error('Photo upload failed: '+upErr.message);
+  }
 }
 
 async function memeAskAI(instruction, tier){

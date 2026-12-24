@@ -1373,6 +1373,48 @@ var SUPA_URL='https://hbyoilmzlmqnapwodfxh.supabase.co';
 var SUPA_KEY='sb_publishable_G3pWRcqE2Tgd6xFyWvG4eg_pcrf2r6y';
 var BUCKET='media';
 
+// Upload a file to the 8bfr-songs / 8bfr-media GitHub repos and
+// return the public github.io URL. The file is staged in the
+// Supabase temp-uploads bucket first (the API cannot take large
+// request bodies), then the media-commit API route moves it to
+// GitHub and deletes the staged copy. This keeps public media off
+// Supabase Storage so it stops burning storage egress.
+// repo: 'songs' or 'media'. destPath must start with the caller's
+// user id, e.g. '<uid>/songs/<file>' or '<uid>/covers/<file>'.
+// Throws on failure; returns the URL string on success.
+window.uploadToGitHub=async function(file,repo,destPath,contentType){
+  if(!file)throw new Error('No file selected');
+  if(file.size>50*1024*1024)throw new Error('File too large (max 50MB)');
+  var db=window._8bfrDb||window._db||window._8bfrSupabaseClient;
+  if(!db){
+    try{db=window.supabase.createClient(SUPA_URL,SUPA_KEY);}catch(e){throw new Error('DB not ready');}
+  }
+  var sess;
+  try{var s=await db.auth.getSession();sess=s.data.session;}catch(e){}
+  if(!sess)throw new Error('Not logged in');
+  var base=String(destPath||'').split('/').pop()||('file-'+Date.now());
+  var stage='staging/'+sess.user.id+'/'+Date.now()+'-'+base;
+  var up=await db.storage.from('temp-uploads').upload(stage,file,{
+    contentType:contentType||file.type||'application/octet-stream',
+    upsert:false
+  });
+  if(up.error)throw new Error(up.error.message);
+  try{
+    var res=await fetch('https://8bfr-api.vercel.app/api/media-commit',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+sess.access_token},
+      body:JSON.stringify({tempPath:stage,repo:repo,destPath:destPath,contentType:contentType||file.type||''})
+    });
+    var data={};
+    try{data=await res.json();}catch(e){}
+    if(!res.ok||!data.url)throw new Error(data.error||('Upload failed ('+res.status+')'));
+    return data.url;
+  }catch(e){
+    try{await db.storage.from('temp-uploads').remove([stage]);}catch(e2){}
+    throw e;
+  }
+};
+
 // Upload a file and return public URL
 // folder: e.g. 'pages', 'groups', 'profiles', 'posts', 'songs'
 // file: File object from input
@@ -1381,30 +1423,26 @@ window.uploadMedia=async function(folder,file,onProgress){
   if(!file)return {error:'No file selected'};
   // Max 50MB
   if(file.size>50*1024*1024)return {error:'File too large (max 50MB)'};
-  
-  var db=window._8bfrDb||window._db;
+
+  var db=window._8bfrDb||window._db||window._8bfrSupabaseClient;
   if(!db){
     try{db=window.supabase.createClient(SUPA_URL,SUPA_KEY);}catch(e){return {error:'DB not ready'};}
   }
-  
+
   var sess;
   try{var s=await db.auth.getSession();sess=s.data.session;}catch(e){}
   if(!sess)return {error:'Not logged in'};
-  
+
   var uid=sess.user.id;
-  var ext=file.name.split('.').pop().toLowerCase();
+  var ext=file.name?file.name.split('.').pop().toLowerCase():'bin';
   var filename=uid+'/'+folder+'/'+Date.now()+'-'+Math.random().toString(36).substring(2,8)+'.'+ext;
-  
-  var {data,error}=await db.storage.from(BUCKET).upload(filename,file,{
-    cacheControl:'3600',
-    upsert:false,
-    contentType:file.type
-  });
-  
-  if(error)return {error:error.message};
-  
-  var {data:urlData}=db.storage.from(BUCKET).getPublicUrl(filename);
-  return {url:urlData.publicUrl};
+
+  try{
+    var url=await window.uploadToGitHub(file,'media',filename);
+    return {url:url};
+  }catch(e){
+    return {error:e.message||'Upload failed'};
+  }
 };
 
 // Create a file input button that uploads and calls callback with URL

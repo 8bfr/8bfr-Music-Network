@@ -242,7 +242,7 @@ function renderLetter(text,sig){
   if(sig)document.getElementById('letterSig').textContent=sig;
 }
 
-// Photos — stored in Supabase Storage
+// Photos - uploaded to the site's GitHub media repo; URLs kept in site_settings
 let photos=[];
 
 async function loadPhotos(){
@@ -266,25 +266,22 @@ async function uploadPhotos(input){
   statusEl.textContent='Uploading '+files.length+' photo(s)...';
   input.parentNode.appendChild(statusEl);
 
+  var dedUid=null;
+  try{var dSess=await db.auth.getSession();if(dSess.data&&dSess.data.session)dedUid=dSess.data.session.user.id;}catch(e){}
+  if(!dedUid){
+    statusEl.textContent='Not logged in. Saving locally instead...';
+    uploadPhotosLocally(files);
+    return;
+  }
+
   for(var i=0;i<files.length;i++){
     var file=files[i];
     var ext=file.name.split('.').pop().toLowerCase();
-    var fileName='mom-photos/photo-'+Date.now()+'-'+i+'.'+ext;
+    var destPath=dedUid+'/dedications/photo-'+Date.now()+'-'+i+'.'+ext;
     try{
-      var {data,error}=await db.storage.from('uploads').upload(fileName,file,{contentType:file.type,upsert:false});
-      if(error){
-        // Try creating bucket if it doesn't exist
-        if(error.message&&error.message.indexOf('not found')!==-1){
-          statusEl.textContent='Storage bucket not found. Saving locally instead...';
-          uploadPhotosLocally(files);
-          return;
-        }
-        throw error;
-      }
-      // Get public URL
-      var {data:urlData}=db.storage.from('uploads').getPublicUrl(fileName);
-      if(urlData&&urlData.publicUrl){
-        photos.push(urlData.publicUrl);
+      var ghUrl=await window.uploadToGitHub(file,'media',destPath);
+      if(ghUrl){
+        photos.push(ghUrl);
       }
     }catch(e){
       statusEl.textContent='Upload error: '+e.message+'. Saving locally...';
