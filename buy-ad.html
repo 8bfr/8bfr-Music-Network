@@ -168,13 +168,13 @@
             </div>
             </div>
             <div>
-                <label for="discountCode">Discount Code (PayPal only)</label>
+                <label for="discountCode">Discount Code</label>
                 <div style="display: flex; gap: 0.5rem;">
                     <input type="text" id="discountCode" placeholder="Enter code">
                     <button type="button" id="applyBtn" class="btn" style="width: auto; padding: 0.75rem 1rem;">Apply</button>
                 </div>
                 <p id="discountMessage" style="margin-top: 0.5rem; font-size: 0.9rem;"></p>
-                <p style="margin-top: 0.5rem; font-size: 0.75rem; color: #a855f7; opacity: 0.8;">Enter your discount code here if paying with PayPal. If paying with Stripe (credit card), you'll enter your code on the Stripe checkout page.</p>
+                <p style="margin-top: 0.5rem; font-size: 0.75rem; color: #a855f7; opacity: 0.8;">Enter your discount code here. If it covers the full price, a free claim button appears below - no payment needed.</p>
             </div>
 
             <div class="price-display">
@@ -431,16 +431,29 @@
             if (!code) { msgEl.textContent = 'Please enter a code'; msgEl.style.color = '#ff0044'; return; }
             if (!sb) { msgEl.textContent = 'Database not available'; msgEl.style.color = '#ff0044'; return; }
             try {
-                var res = await sb.from('discount_codes').select('*').eq('code', code).single();
+                var res = await sb.from('coupons').select('*').eq('code', code).single();
                 if (res.error || !res.data) {
                     msgEl.textContent = 'Invalid code'; msgEl.style.color = '#ff0044';
                     discountData = null; updatePrice(); return;
                 }
-                if (res.data.max_uses && res.data.uses >= res.data.max_uses) {
+                var c = res.data;
+                var applies = c.applies_to || ['any'];
+                if (c.active === false || (c.expires_at && new Date(c.expires_at) <= new Date()) || (c.max_total_uses && (c.total_uses || 0) >= c.max_total_uses) || (applies.indexOf('ads') === -1 && applies.indexOf('any') === -1)) {
                     msgEl.textContent = 'Code expired'; msgEl.style.color = '#ff0044';
                     discountData = null; updatePrice(); return;
                 }
-                discountData = res.data; updatePrice();
+                var basePrice;
+                if (adMode === 'renew') {
+                    var renewDays = parseInt(document.getElementById('renewDuration').value);
+                    basePrice = selectedAd ? WEEKLY[adTypeOf(selectedAd)] * (renewDays / 7) : 0;
+                } else {
+                    basePrice = PRICES[document.getElementById('adType').value][document.getElementById('adDuration').value];
+                }
+                var amt = 0;
+                if (c.discount_type === 'free') { amt = basePrice; }
+                else if (c.discount_type === 'percent') { amt = basePrice * (parseFloat(c.discount_value) || 0) / 100; }
+                else if (c.discount_type === 'fixed') { amt = parseFloat(c.discount_value) || 0; }
+                discountData = { code: c.code, discount_amount: amt, total_uses: c.total_uses || 0 }; updatePrice();
                 msgEl.textContent = 'Discount applied!'; msgEl.style.color = '#00ff88';
             } catch (err) {
                 msgEl.textContent = 'Error applying code'; msgEl.style.color = '#ff0044';
@@ -503,7 +516,7 @@
                     alert('Error saving ad: ' + insertRes.error.message);
                 } else {
                     if (discountData) {
-                        await sb.from('discount_codes').update({ uses: (discountData.uses || 0) + 1 }).eq('code', discountData.code);
+                        await sb.from('coupons').update({ total_uses: (discountData.total_uses || 0) + 1 }).eq('code', discountData.code);
                     }
                     alert(autoApprove ? 'Payment confirmed! Your ad is now LIVE on 8BFR.' : 'Ad submitted! Your ad is pending approval.');
                     window.location.href = 'index.html';
@@ -668,7 +681,7 @@
                     return;
                 }
                 if (discountData) {
-                    await sb.from('discount_codes').update({ uses: (discountData.uses || 0) + 1 }).eq('code', discountData.code);
+                    await sb.from('coupons').update({ total_uses: (discountData.total_uses || 0) + 1 }).eq('code', discountData.code);
                 }
                 alert('Payment confirmed! Your ad now runs until ' + newExpiry.toDateString() + '.');
                 window.location.href = 'index.html';
