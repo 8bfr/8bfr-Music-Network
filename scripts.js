@@ -1641,3 +1641,10 @@ window.aiGen={save:save,load:load,remove:remove,cleanExpired:cleanExpired,downlo
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',apply);else apply();
 })();
+
+/* 8BFR app (PWA) - register the service worker so the site can be installed */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  });
+}
