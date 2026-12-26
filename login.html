@@ -472,5 +472,52 @@ async function confirmLoginVerify(){
 }
 </script>
 
+<div id="appPopup" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(5,0,15,.72);align-items:center;justify-content:center;padding:1rem;">
+  <div style="background:#150829;border:2px solid #7c3aed;border-radius:18px;max-width:340px;width:100%;padding:1.4rem 1.2rem;text-align:center;color:#eae6ff;box-shadow:0 20px 60px rgba(0,0,0,.6);position:relative;">
+    <button id="appPopupClose" style="position:absolute;top:.4rem;right:.7rem;background:none;border:none;color:#a78bfa;font-size:1.3rem;cursor:pointer;line-height:1;">x</button>
+    <img src="/assets/icons/icon-192.png" alt="8BFR" style="width:72px;height:72px;border-radius:16px;">
+    <div style="font-size:1.35rem;font-weight:800;margin-top:.6rem;">Wait!</div>
+    <p id="appPopupMsg" style="font-size:.92rem;line-height:1.45;color:#cfc6f5;margin:.5rem 0 1rem;">For a better experience, download our mobile app. It is free, takes seconds, and no app store is needed.</p>
+    <button id="appPopupBtn" style="background:#7c3aed;color:#fff;border:none;border-radius:12px;padding:.7rem 1rem;font-weight:800;font-size:1rem;cursor:pointer;width:100%;">Download the App</button>
+    <button id="appPopupLater" style="background:none;border:none;color:#a78bfa;margin-top:.7rem;cursor:pointer;font-size:.85rem;">Continue to the site</button>
+  </div>
+</div>
+<script>
+(function () {
+  if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) return;
+  if (sessionStorage.getItem('appPopupSeen')) return;
+  var pop = document.getElementById('appPopup');
+  var btn = document.getElementById('appPopupBtn');
+  var msg = document.getElementById('appPopupMsg');
+  var deferred = null;
+  var ua = window.navigator.userAgent;
+  var isIOS = /iphone|ipad|ipod/i.test(ua);
+  function show() { pop.style.display = 'flex'; sessionStorage.setItem('appPopupSeen', '1'); }
+  function hide() { pop.style.display = 'none'; }
+  document.getElementById('appPopupClose').addEventListener('click', hide);
+  document.getElementById('appPopupLater').addEventListener('click', hide);
+  pop.addEventListener('click', function (e) { if (e.target === pop) hide(); });
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; });
+  btn.addEventListener('click', function () {
+    if (deferred) {
+      deferred.prompt();
+      deferred.userChoice.then(function () { deferred = null; hide(); });
+    } else if (isIOS) {
+      msg.textContent = 'On iPhone: tap the Share button in Safari, then tap "Add to Home Screen". The 8BFR app icon will appear on your home screen.';
+      btn.style.display = 'none';
+    } else {
+      msg.textContent = 'To install: tap your browser menu (the three dots), then tap "Install app" or "Add to Home screen". The 8BFR app icon will appear on your home screen.';
+      btn.style.display = 'none';
+    }
+  });
+  window.addEventListener('load', function () { setTimeout(show, 1500); });
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
+})();
+</script>
+
 </body>
 </html>
