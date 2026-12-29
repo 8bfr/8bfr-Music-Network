@@ -2535,7 +2535,7 @@ function dbAllNames() {
   return openDb().then(function (db) {
     return new Promise(function (resolve) {
       var req = db.transaction("projects", "readonly").objectStore("projects").getAllKeys();
-      req.onsuccess = function () { resolve((req.result || []).filter(function (n) { return n !== AUTOSAVE_NAME; })); };
+      req.onsuccess = function () { resolve((req.result || []).filter(function (n) { return n.indexOf("__autosave__") !== 0; })); };
       req.onerror = function () { resolve([]); };
     });
   }).catch(function () { return []; });
@@ -2559,7 +2559,7 @@ function scheduleAutosave() {
   var ss = document.getElementById("saveState");
   if (ss) ss.textContent = "Editing...";
   if (autosaveTimer) clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(doAutosave, 1500);
+  autosaveTimer = setTimeout(doAutosave, 800);
 }
 function doAutosave() {
   if (!autosaveReady || !project) return;
@@ -2569,7 +2569,13 @@ function doAutosave() {
     if (entry.blob) blobMap[bid] = { blob: entry.blob, name: entry.name };
     else if (entry.buffer) blobMap[bid] = { blob: bufferToWavBlob(entry.buffer), name: entry.name };
   });
-  dbPut({ name: AUTOSAVE_NAME, project: JSON.parse(JSON.stringify(project)), blobs: blobMap, savedAt: Date.now() })
+  var record = { name: AUTOSAVE_NAME, project: JSON.parse(JSON.stringify(project)), blobs: blobMap, savedAt: Date.now() };
+  /* Keep the previous autosave as a backup copy, so one bad save can never
+     wipe the only copy of a project. */
+  dbGet(AUTOSAVE_NAME).then(function (old) {
+    var chain = (old && old.project) ? dbPut({ name: AUTOSAVE_NAME + "_prev", project: old.project, blobs: old.blobs, savedAt: old.savedAt }) : Promise.resolve();
+    return chain.then(function () { return dbPut(record); });
+  })
     .then(function () {
       var ss = document.getElementById("saveState");
       if (ss) ss.textContent = "Saved " + new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -2580,8 +2586,21 @@ function doAutosave() {
     });
 }
 function initAutosaveRestore() {
+  /* Ask the browser to treat the studio's storage as permanent, so Android
+     does not clear saved projects when the phone runs low on space. */
+  if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
   dbGet(AUTOSAVE_NAME).then(function (rec) {
-    if (!rec || !rec.project || !rec.project.tracks) { autosaveReady = true; return; }
+    if (!rec || !rec.project || !rec.project.tracks) {
+      /* Main copy missing or damaged - fall back to the backup copy. */
+      return dbGet(AUTOSAVE_NAME + "_prev").then(function (prev) {
+        if (prev && prev.project && prev.project.tracks) { restoreRecord(prev); return; }
+        autosaveReady = true;
+      });
+    }
+    restoreRecord(rec);
+  }).catch(function () { autosaveReady = true; });
+}
+function restoreRecord(rec) {
     var epoch = sessionEpoch;
     ensureCtx();
     var jobs = Object.keys(rec.blobs || {}).map(function (bid) {
@@ -2605,10 +2624,10 @@ function initAutosaveRestore() {
       renderAll();
       setStatus("Welcome back - your last session was restored automatically. It saves as you work.");
     });
-  }).catch(function () { autosaveReady = true; });
 }
 document.addEventListener("visibilitychange", function () { if (document.hidden) doAutosave(); });
 window.addEventListener("beforeunload", function () { doAutosave(); });
+window.addEventListener("pagehide", function () { doAutosave(); });
 
 document.getElementById("btnSave").addEventListener("click", function () {
   ensureCtx();
