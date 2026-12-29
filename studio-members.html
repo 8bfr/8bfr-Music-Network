@@ -108,7 +108,9 @@
   .clip.sel { box-shadow: inset 0 0 0 2px #fff, 0 2px 5px rgba(0,0,0,0.45); }
   .clip .cname { display: block; position: absolute; top: 3px; left: 6px; right: 6px; z-index: 2; font-size: 11.5px; font-weight: bold; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
   .clip canvas { position: absolute; left: 0; top: 15px; width: 100%; height: calc(100% - 15px); }
-  #playhead { position: absolute; top: 0; width: 2px; background: #fff; z-index: 8; pointer-events: none; }
+  #playhead { position: absolute; top: 0; width: 16px; margin-left: -7px; background: transparent; z-index: 8; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+  #playhead::after { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: 2px; background: #fff; }
+  #playhead::before { content: ""; position: absolute; top: 0; left: 2px; border: 6px solid transparent; border-top: 8px solid #fff; z-index: 2; }
   #playhead:before { content: ""; position: absolute; top: 0; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
   #playhead:after { content: ""; position: absolute; bottom: 0; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #fff; }
   #loopRegion { position: absolute; top: 0; height: 28px; background: rgba(255,69,58,0.30); border-left: 3px solid #ff453a; border-right: 3px solid #ff453a; border-top: 1px solid rgba(255,69,58,0.55); border-bottom: 1px solid rgba(255,69,58,0.55); z-index: 7; pointer-events: auto; cursor: grab; touch-action: none; display: none; }
@@ -363,6 +365,8 @@
     <div id="timeDisplay">00:00.0</div>
     <span id="recBadge">REC 0:00</span>
     <button class="miniPill" id="btnLoop" title="Loop on/off. When it is on, drag the red bar on the ruler to set where playback loops."><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2.5l3.5 3.5L17 9.5"/><path d="M3.5 11.5v-1a4 4 0 0 1 4-4H20.5M7 21.5L3.5 18 7 14.5"/><path d="M20.5 12.5v1a4 4 0 0 1-4 4H3.5"/></svg></button>
+    <button class="miniPill" id="btnBeatBack" title="Move the white line back exactly one beat">-1 BEAT</button>
+    <button class="miniPill" id="btnBeatFwd" title="Move the white line forward exactly one beat">+1 BEAT</button>
     <div class="spacer"></div>
     <span id="saveState"></span>
     <button class="miniPill" id="btnSnap"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 4v7a5 5 0 0 0 10 0V4"/><path d="M7 4h4v5H7zM13 4h4v5h-4z" fill="currentColor" stroke="none"/><path d="M5 20h14"/></svg></button>
@@ -556,6 +560,9 @@
     <div class="setRow"><label>Both</label><button id="btnSuppressAll" class="grow" title="Turns Beat Block and Noise Block on or off together">SUPPRESS ALL</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Suppress All flips both blocks together - one tap when the beat is playing out loud AND the house is noisy.</div>
     <div class="setRow"><label>Help</label><a href="studio-help.html" class="grow" style="display:block; text-align:center; background:#2c2c2e; color:#fff; border:1px solid #3a3a3c; border-radius:10px; padding:10px; text-decoration:none; font-weight:bold;">STUDIO HELP - HOW EVERYTHING WORKS</a></div>
+    <div class="setRow"><label>Export</label><button id="btnExportMix2" class="grow">EXPORT FULL SONG (ONE FILE)</button></div>
+    <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
+    <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one WAV file. Each Track Separately downloads one WAV per track (stems), so every part can be used on its own, like BandLab.</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -1481,7 +1488,7 @@ function tick() {
   requestAnimationFrame(tick);
 }
 function drawPlayhead() {
-  var t = isPlaying ? currentPos() : playPos;
+  var t = (isPlaying && !scrubbing) ? currentPos() : playPos;
   var ph = document.getElementById("playhead");
   ph.style.left = (t * pxPerSec) + "px";
   ph.style.height = document.getElementById("timelineInner").offsetHeight + "px";
@@ -1492,6 +1499,47 @@ function drawPlayhead() {
     wrap.scrollLeft = Math.max(0, x - 80);
   }
 }
+/* Moving the white line: tap the ruler to snap it there, drag the line
+   itself, or step it exactly one beat with the -1/+1 BEAT buttons. */
+var scrubbing = false;
+function seekTo(sec, commit) {
+  sec = Math.max(0, sec);
+  playPos = sec;
+  if (isPlaying && commit) startPlayback(sec); else drawPlayhead();
+}
+(function () {
+  var ruler = document.getElementById("ruler");
+  var rDrag = false;
+  function rulerPos(e) {
+    var r = ruler.getBoundingClientRect();
+    return Math.max(0, (e.clientX - r.left) / pxPerSec);
+  }
+  ruler.addEventListener("pointerdown", function (e) {
+    if (isRecording) return;
+    rDrag = true; scrubbing = true;
+    try { ruler.setPointerCapture(e.pointerId); } catch (err) {}
+    seekTo(rulerPos(e), false);
+    e.preventDefault();
+  });
+  ruler.addEventListener("pointermove", function (e) { if (rDrag) seekTo(rulerPos(e), false); });
+  function rEnd() { if (rDrag) { rDrag = false; scrubbing = false; seekTo(playPos, true); } }
+  ruler.addEventListener("pointerup", rEnd);
+  ruler.addEventListener("pointercancel", rEnd);
+  var ph = document.getElementById("playhead");
+  var pDrag = false, pStartX = 0, pStartPos = 0;
+  ph.addEventListener("pointerdown", function (e) {
+    if (isRecording) return;
+    pDrag = true; scrubbing = true; pStartX = e.clientX; pStartPos = isPlaying ? currentPos() : playPos;
+    try { ph.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault(); e.stopPropagation();
+  });
+  ph.addEventListener("pointermove", function (e) { if (pDrag) seekTo(pStartPos + (e.clientX - pStartX) / pxPerSec, false); });
+  function pEnd() { if (pDrag) { pDrag = false; scrubbing = false; seekTo(playPos, true); } }
+  ph.addEventListener("pointerup", pEnd);
+  ph.addEventListener("pointercancel", pEnd);
+  document.getElementById("btnBeatBack").addEventListener("click", function () { if (!isRecording) seekTo((isPlaying ? currentPos() : playPos) - beatLen(), true); });
+  document.getElementById("btnBeatFwd").addEventListener("click", function () { if (!isRecording) seekTo((isPlaying ? currentPos() : playPos) + beatLen(), true); });
+})();
 var meterData = new Uint8Array(128);
 function drawMeters() {
   project.tracks.forEach(function (track) {
@@ -2538,6 +2586,8 @@ document.getElementById("btnExportStems").addEventListener("click", function () 
   });
   chain.then(function () { setStatus(done + " stem file(s) downloaded."); });
 });
+document.getElementById("btnExportMix2").addEventListener("click", function () { document.getElementById("btnExportMix").click(); });
+document.getElementById("btnExportStems2").addEventListener("click", function () { document.getElementById("btnExportStems").click(); });
 
 /* ============================== SAVE / LOAD (IndexedDB) ============================== */
 var dbPromise = null;
@@ -2926,17 +2976,27 @@ function renderMixer() {
 }
 document.getElementById("masteringRow").addEventListener("click", function () { showView("viewMastering"); });
 document.getElementById("automixRow").addEventListener("click", function () {
-  var changed = 0;
+  var changed = 0, biggest = 0;
   project.tracks.forEach(function (t) {
     t.clips.forEach(function (c) {
       var entry = buffers[c.bufferId];
-      if (!entry) return;
+      if (!entry || !entry.peaks || !entry.peaks.length) return;
       var peak = 0;
       for (var i = 0; i < entry.peaks.length; i++) if (entry.peaks[i] > peak) peak = entry.peaks[i];
-      if (peak > 0.01) { c.gain = Math.min(2, (0.95 / peak) * c.gain); changed++; }
+      if (peak > 0.01) {
+        var before = c.gain;
+        c.gain = Math.min(2, (0.95 / peak) * c.gain);
+        if (Math.abs(c.gain - before) > 0.005) {
+          changed++;
+          var db = Math.abs(20 * Math.log10(c.gain / Math.max(0.01, before)));
+          if (db > biggest) biggest = db;
+        }
+      }
     });
   });
-  setStatus(changed ? "AutoMix done - every clip leveled to the same peak." : "AutoMix: no clips to level yet.");
+  if (changed && isPlaying) startPlayback(currentPos());
+  scheduleAutosave();
+  setStatus(changed ? "AutoMix done - " + changed + " clip(s) leveled (biggest change " + biggest.toFixed(1) + " dB). If it was playing, it restarted so you can hear it." : "AutoMix: nothing to change - every clip already peaks at the same level, or there are no clips yet.");
 });
 
 /* ============================== SETTINGS EXTRAS ============================== */
@@ -3066,18 +3126,7 @@ var MAST_PRESETS = {
   soft:      { low: 1, high: -1, comp: 15, gain: 95 }
 };
 var mastChoice = "universal";
-document.querySelectorAll(".presetTile").forEach(function (tile) {
-  tile.addEventListener("click", function () {
-    document.querySelectorAll(".presetTile").forEach(function (t) { t.classList.remove("sel"); });
-    tile.classList.add("sel");
-    mastChoice = tile.getAttribute("data-preset");
-  });
-});
-document.getElementById("mastIntensity").addEventListener("input", function () {
-  var v = parseInt(this.value, 10);
-  document.getElementById("mastIntensityVal").textContent = v <= 3 ? "Light" : (v <= 7 ? "Normal" : "Heavy");
-});
-document.getElementById("btnMastApply").addEventListener("click", function () {
+function applyMastPreset() {
   var p = MAST_PRESETS[mastChoice];
   var f = parseInt(document.getElementById("mastIntensity").value, 10) / 5; // 0.2 .. 2
   project.master.low = Math.max(-15, Math.min(15, Math.round(p.low * f * 2) / 2));
@@ -3093,10 +3142,29 @@ document.getElementById("btnMastApply").addEventListener("click", function () {
     document.getElementById(id + "Val").textContent = project.master[map[id]];
   });
   applyMasterSettings();
-  setStatus("Mastering preset applied: " + mastChoice + ". Play the song to hear it.");
+  scheduleAutosave();
+  setStatus("Mastering preset applied: " + mastChoice + ". It is live now - play the song, or it is already playing, to hear it.");
+}
+document.querySelectorAll(".presetTile").forEach(function (tile) {
+  tile.addEventListener("click", function () {
+    document.querySelectorAll(".presetTile").forEach(function (t) { t.classList.remove("sel"); });
+    tile.classList.add("sel");
+    mastChoice = tile.getAttribute("data-preset");
+    applyMastPreset();
+  });
 });
+document.getElementById("mastIntensity").addEventListener("input", function () {
+  var v = parseInt(this.value, 10);
+  document.getElementById("mastIntensityVal").textContent = v <= 3 ? "Light" : (v <= 7 ? "Normal" : "Heavy");
+});
+document.getElementById("btnMastApply").addEventListener("click", applyMastPreset);
 document.getElementById("btnMasterFx").addEventListener("click", function () {
+  project.master.fxOn = !project.master.fxOn;
   this.textContent = project.master.fxOn ? "MASTER FX ON" : "MASTER FX OFF";
+  this.classList.toggle("active", project.master.fxOn);
+  applyMasterSettings();
+  scheduleAutosave();
+  setStatus(project.master.fxOn ? "Master FX ON - mastering is live." : "Master FX OFF - mastering bypassed, raw mix.");
 });
 
 /* ============================== INIT VIEWS ============================== */
