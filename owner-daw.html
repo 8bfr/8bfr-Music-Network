@@ -118,6 +118,10 @@
   #lfHead { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: #26262a; font-weight: bold; font-size: 13px; color: #fff; }
   #lfHead button { background: #3a3a3c; color: #fff; border-radius: 8px; padding: 4px 10px; font-size: 12px; }
   #lfBody { padding: 10px 12px; overflow-y: auto; white-space: pre-wrap; font-size: 15px; line-height: 1.5; color: #fff; }
+  #lfBar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #1c1c1e; font-size: 11px; color: #98989f; }
+  #lfBar button { background: #3a3a3c; color: #fff; border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: bold; }
+  #lfBar button.active { background: #fff; color: #000; }
+  #lfBar input[type="range"] { flex: 1; accent-color: #f5c542; }
   #btnLyricsFloat { font-size: 11px; font-weight: bold; letter-spacing: 0.5px; }
   #btnLyricsFloat.active { background: #fff; color: #000; }
   #selectBox { position: absolute; border: 1px solid #f5c542; background: rgba(245,197,66,0.15); z-index: 9; display: none; pointer-events: none; }
@@ -586,6 +590,7 @@
 </div>
 <div id="lyricsFloat">
   <div id="lfHead"><span>Lyrics</span><button id="lfClose">Hide</button></div>
+  <div id="lfBar"><button id="lfScrollBtn">SCROLL OFF</button><span>Speed</span><input type="range" id="lfSpeed" min="1" max="10" step="1" value="3"></div>
   <div id="lfBody"></div>
 </div>
 
@@ -2957,12 +2962,40 @@ document.getElementById("btnLyricsFloat").addEventListener("click", function () 
   var on = !lf.classList.contains("on");
   lf.classList.toggle("on", on);
   this.classList.toggle("active", on);
-  if (on) refreshLyricsFloat();
+  if (on) refreshLyricsFloat(); else lfStopScroll();
 });
 document.getElementById("lfClose").addEventListener("click", function () {
   document.getElementById("lyricsFloat").classList.remove("on");
   document.getElementById("btnLyricsFloat").classList.remove("active");
+  lfStopScroll();
 });
+/* Optional prompter: auto-scrolls the floating lyrics at an adjustable speed.
+   Off unless he taps SCROLL ON; stops by itself at the last line. */
+var lfTimer = null;
+function lfStopScroll() {
+  if (lfTimer) { clearInterval(lfTimer); lfTimer = null; }
+  var b = document.getElementById("lfScrollBtn");
+  if (b) { b.textContent = "SCROLL OFF"; b.classList.remove("active"); }
+}
+document.getElementById("lfScrollBtn").addEventListener("click", function () {
+  if (lfTimer) { lfStopScroll(); return; }
+  var body = document.getElementById("lfBody");
+  if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) body.scrollTop = 0;
+  this.textContent = "SCROLL ON"; this.classList.add("active");
+  lfTimer = setInterval(function () {
+    var sp = parseInt(document.getElementById("lfSpeed").value, 10) || 3;
+    body.scrollTop += sp * 0.35;
+    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 1) lfStopScroll();
+  }, 50);
+});
+document.getElementById("lfSpeed").addEventListener("input", function () {
+  try { localStorage.setItem("dawLfSpeed", this.value); } catch (e) {}
+});
+(function () {
+  var v = null;
+  try { v = localStorage.getItem("dawLfSpeed"); } catch (e) {}
+  if (v) document.getElementById("lfSpeed").value = v;
+})();
 document.getElementById("btnCountIn").addEventListener("click", function () {
   this.textContent = this.classList.contains("active") ? "COUNT-IN ON" : "COUNT-IN OFF";
 });
