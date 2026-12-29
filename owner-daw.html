@@ -521,6 +521,8 @@
     <h2 style="margin-top:20px;">Studio Settings</h2>
     <div class="setRow"><label>Metronome</label><span style="font-size:13px; color:#98989f;">Use the triangle button on the Studio bar</span></div>
     <div class="setRow"><label>Count-in</label><button id="btnCountIn" class="grow">COUNT-IN OFF</button></div>
+    <div class="setRow"><label>Beat Block</label><button id="btnBleed" class="grow">BEAT BLOCK OFF</button></div>
+    <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Beat Block ON: the mic ignores the beat playing from this phone's own speaker, so you can rap over the beat WITHOUT headphones and the beat will not get recorded twice. It can dull the vocal a little, so leave it OFF when you record with headphones on.</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -924,6 +926,8 @@ var chains = {};               // trackId -> chain nodes
 var liveSources = [];          // scheduled BufferSources while playing
 var playStartCtx = 0, playStartPos = 0;
 var micStream = null, mediaRecorder = null, recChunks = [], recStartPos = 0, recTrackId = null, recStartCtx = 0;
+var bleedBlock = false;
+try { bleedBlock = localStorage.getItem("dawBleedBlock") === "1"; } catch (e) {}
 var recTimer = null, recStartWall = 0;
 function updateRecBadge() { var s = Math.floor((Date.now() - recStartWall) / 1000); var el = document.getElementById("recBadge"); if (el) el.textContent = "REC " + Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
 var metroNodes = [];
@@ -1527,7 +1531,7 @@ function startRecording() {
   };
   if (micStream) { begin(); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setStatus("This browser cannot reach a microphone."); return; }
-  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: bleedBlock, noiseSuppression: bleedBlock, autoGainControl: false } })
     .then(function (stream) { micStream = stream; begin(); })
     .catch(function () { setStatus("Microphone permission was denied - allow the mic to record."); });
 }
@@ -2229,6 +2233,22 @@ document.getElementById("sigSelect").addEventListener("change", function () {
 });
 document.getElementById("btnMetro").addEventListener("click", function () { this.classList.toggle("active"); });
 document.getElementById("btnCountIn").addEventListener("click", function () { this.classList.toggle("active"); });
+(function () {
+  var bb = document.getElementById("btnBleed");
+  function paintBleed() { bb.textContent = bleedBlock ? "BEAT BLOCK ON" : "BEAT BLOCK OFF"; bb.classList.toggle("active", bleedBlock); }
+  paintBleed();
+  bb.addEventListener("click", function () {
+    bleedBlock = !bleedBlock;
+    try { localStorage.setItem("dawBleedBlock", bleedBlock ? "1" : "0"); } catch (e) {}
+    paintBleed();
+    /* Drop the open mic so the next take re-opens it with the new setting. */
+    if (micStream && !isRecording) {
+      try { micStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      micStream = null;
+    }
+    setStatus(bleedBlock ? "Beat Block ON - the beat from this speaker will be kept out of your recording." : "Beat Block OFF - cleanest vocal sound. Use headphones to keep the beat out.");
+  });
+})();
 document.getElementById("btnLoop").addEventListener("click", function () {
   loopOn = !loopOn;
   this.classList.toggle("active", loopOn);
