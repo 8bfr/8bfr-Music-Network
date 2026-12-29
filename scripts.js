@@ -237,6 +237,7 @@ body.menu-open #pageWrap{ margin-right:280px; }\
 .menu-group.collapsed .menu-links{ display:none; }\
 .menu-chip{ display:inline-block; padding:3px 10px; border-radius:999px; font-size:.75rem; text-decoration:none; background:var(--chip-bg); border:1px solid rgba(129,140,248,.9); color:#eae6ff; white-space:nowrap; }\
 .menu-chip-line{ flex:0 0 100%; text-align:center; padding:6px 10px; font-size:.8rem; }\
+.menu-chip-submit{ flex:0 0 100%; text-align:center; padding:4px 10px; font-size:.72rem; background:rgba(124,58,237,.18); border-style:dashed; }\
 .menu-chip:hover{ background:var(--chip-hover); }\
 .menu-chip-network{ position:relative; overflow:hidden; }\
 .menu-chip-network .menu-label-main,.menu-chip-network .menu-label-alt{ display:inline-block; transition:opacity .3s ease; }\
@@ -318,8 +319,14 @@ body.menu-open #bubble-top-single,body.menu-open #carrieWrap{ right:340px; }\
       <a href="genres.html" class="menu-chip">&#x1F3BC; Genres</a>\
       <a href="charts.html" class="menu-chip">&#x1F4C8; Charts</a>\
       <a href="radio.html" class="menu-chip menu-chip-line">&#x1F4FB; Sitewide Radio Explicit</a>\
+      <a href="upload.html" class="menu-chip menu-chip-submit">&#x2B06; Submit Song</a>\
+      <a href="upload.html" class="menu-chip menu-chip-submit">&#x2B06; Submit Beat</a>\
       <a href="https://8bfr.github.io/8bfr-radio/" target="_blank" rel="noopener" class="menu-chip menu-chip-line">&#x1F4FB; External Radio Clean 24/7</a>\
+      <a href="https://8bfr.github.io/8bfr-radio/submit.html" target="_blank" rel="noopener" class="menu-chip menu-chip-submit">&#x2B06; Submit Song</a>\
+      <a href="https://8bfr.github.io/8bfr-radio/submit.html" target="_blank" rel="noopener" class="menu-chip menu-chip-submit">&#x2B06; Submit Beat</a>\
       <a href="https://8bfr.github.io/8bfr-radio/beats.html" target="_blank" rel="noopener" class="menu-chip menu-chip-line">&#x1F941; External Beat Radio Clean 24/7</a>\
+      <a href="https://8bfr.github.io/8bfr-radio/submit.html" target="_blank" rel="noopener" class="menu-chip menu-chip-submit">&#x2B06; Submit Song</a>\
+      <a href="https://8bfr.github.io/8bfr-radio/submit.html" target="_blank" rel="noopener" class="menu-chip menu-chip-submit">&#x2B06; Submit Beat</a>\
       <a href="https://8bfr.github.io/8bfr-radio/podcast.html" target="_blank" rel="noopener" class="menu-chip">&#x1F399; Podcast</a>\
       <a href="featured.html" class="menu-chip">&#x2B50; Featured Artist</a>\
       <a href="featured-songs.html" class="menu-chip">&#x1F3B5; Featured Songs</a>\
