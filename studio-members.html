@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>8BFR Studio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
@@ -116,6 +117,7 @@
   #loopRegion { position: absolute; top: 0; height: 28px; background: rgba(255,69,58,0.30); border-left: 3px solid #ff453a; border-right: 3px solid #ff453a; border-top: 1px solid rgba(255,69,58,0.55); border-bottom: 1px solid rgba(255,69,58,0.55); z-index: 7; pointer-events: auto; cursor: grab; touch-action: none; display: none; }
   #loopRegion .lpTag { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: bold; letter-spacing: 1.5px; color: rgba(255,255,255,0.9); pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
   #loopRegion .lpStop { position: absolute; top: -3px; width: 11px; height: 34px; background: #ff453a; border: 1.5px solid #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,0.6); pointer-events: none; z-index: 2; }
+  .fmtBtn.active { background: #f5c542 !important; color: #000 !important; border-color: #f5c542 !important; }
   #loopRegion .lpStopL { left: -3px; }
   #loopRegion .lpStopR { right: -3px; }
   #lyricsFloat { display: none; position: fixed; right: 10px; bottom: 96px; width: min(78vw, 340px); max-height: 52vh; z-index: 80; background: rgba(18,18,20,0.96); border: 1px solid #3a3a3c; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.6); flex-direction: column; overflow: hidden; }
@@ -562,7 +564,9 @@
     <div class="setRow"><label>Help</label><a href="studio-help.html" class="grow" style="display:block; text-align:center; background:#2c2c2e; color:#fff; border:1px solid #3a3a3c; border-radius:10px; padding:10px; text-decoration:none; font-weight:bold;">STUDIO HELP - HOW EVERYTHING WORKS</a></div>
     <div class="setRow"><label>Export</label><button id="btnExportMix2" class="grow">EXPORT FULL SONG (ONE FILE)</button></div>
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
-    <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one WAV file. Each Track Separately downloads one WAV per track (stems), so every part can be used on its own, like BandLab.</div>
+    <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
+    <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-29 R11</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -663,6 +667,8 @@
   <div class="sheet">
     <h3>Project Actions</h3>
     <div class="frow"><label>Song name</label><input type="text" id="projName" value="Untitled Song" style="flex:1"></div>
+    <div class="frow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
+    <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Exports (full song and stems) use this format. WAV is exact and big; MP3 is much smaller. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
     <button class="sheetItem" id="btnSave">
       <span class="dot" style="background:#2f9e44;">S</span>
       <span><span class="st">Save</span><br><span class="ss">Keeps the project and its audio in this browser</span></span>
@@ -2517,6 +2523,53 @@ function bufferToWavBlob(buf) {
   }
   return new Blob([ab], { type: "audio/wav" });
 }
+/* Export format: WAV (exact, big) or MP3 (small, needs the lamejs encoder
+   loaded from CDN - if it cannot load, exports fall back to WAV). */
+var exportFmt = "wav";
+try { exportFmt = localStorage.getItem("dawExportFmt") === "mp3" ? "mp3" : "wav"; } catch (e) {}
+function paintFmtBtns() {
+  document.querySelectorAll(".fmtBtn").forEach(function (b) {
+    b.classList.toggle("active", b.getAttribute("data-fmt") === exportFmt);
+  });
+}
+function bufferToMp3Blob(buf) {
+  return new Promise(function (resolve, reject) {
+    if (!window.lamejs || !window.lamejs.Mp3Encoder) { reject(new Error("no-encoder")); return; }
+    var rate = buf.sampleRate;
+    var L = buf.getChannelData(0);
+    var R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
+    function to16(ch) {
+      var out = new Int16Array(ch.length);
+      for (var i = 0; i < ch.length; i++) { var s = Math.max(-1, Math.min(1, ch[i])); out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF; }
+      return out;
+    }
+    var enc = new window.lamejs.Mp3Encoder(2, rate, 192);
+    var parts = [], li = to16(L), ri = to16(R), pos = 0, BLOCK = 1152;
+    function step() {
+      var end = Math.min(pos + BLOCK * 600, li.length);
+      for (; pos < end; pos += BLOCK) {
+        var d = enc.encodeBuffer(li.subarray(pos, pos + BLOCK), ri.subarray(pos, pos + BLOCK));
+        if (d.length) parts.push(new Uint8Array(d));
+      }
+      if (pos < li.length) { setTimeout(step, 0); return; }
+      var tail = enc.flush();
+      if (tail.length) parts.push(new Uint8Array(tail));
+      resolve(new Blob(parts, { type: "audio/mpeg" }));
+    }
+    step();
+  });
+}
+function encodeExport(buf) {
+  if (exportFmt === "mp3") {
+    setStatus("Encoding MP3 - on a phone this can take a bit...");
+    return bufferToMp3Blob(buf).catch(function () {
+      setStatus("MP3 encoder could not load (needs internet) - exporting WAV instead.");
+      return bufferToWavBlob(buf);
+    });
+  }
+  return Promise.resolve(bufferToWavBlob(buf));
+}
+function exportExt() { return exportFmt === "mp3" && window.lamejs ? ".mp3" : ".wav"; }
 function downloadBlob(blob, filename) {
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -2565,11 +2618,22 @@ function renderOffline(onlyTrackId) {
   });
   return OC.startRendering();
 }
+document.querySelectorAll(".fmtBtn").forEach(function (b) {
+  b.addEventListener("click", function () {
+    exportFmt = b.getAttribute("data-fmt") === "mp3" ? "mp3" : "wav";
+    try { localStorage.setItem("dawExportFmt", exportFmt); } catch (e) {}
+    paintFmtBtns();
+    setStatus(exportFmt === "mp3" ? "Export format: MP3 (smaller files)." : "Export format: WAV (exact quality, bigger files).");
+  });
+});
+paintFmtBtns();
 document.getElementById("btnExportMix").addEventListener("click", function () {
   setStatus("Rendering your mixdown - this can take a few seconds...");
   renderOffline(null).then(function (buf) {
-    downloadBlob(bufferToWavBlob(buf), (project.name || "8BFR Song").replace(/[^\w\- ]+/g, "") + " - Mixdown.wav");
-    setStatus("Mixdown downloaded. That is your finished song file.");
+    return encodeExport(buf).then(function (blob) {
+      downloadBlob(blob, (project.name || "8BFR Song").replace(/[^\w\- ]+/g, "") + " - Mixdown" + exportExt());
+      setStatus("Mixdown downloaded. That is your finished song file.");
+    });
   }).catch(function () { setStatus("Mixdown render failed - try again."); });
 });
 document.getElementById("btnExportStems").addEventListener("click", function () {
@@ -2579,12 +2643,14 @@ document.getElementById("btnExportStems").addEventListener("click", function () 
     if (!track.clips.length) return;
     chain = chain.then(function () {
       return renderOffline(track.id).then(function (buf) {
-        downloadBlob(bufferToWavBlob(buf), track.name.replace(/[^\w\- ]+/g, "") + " - stem.wav");
-        done++;
+        return encodeExport(buf).then(function (blob) {
+          downloadBlob(blob, track.name.replace(/[^\w\- ]+/g, "") + " - stem" + exportExt());
+          done++;
+        });
       });
     });
   });
-  chain.then(function () { setStatus(done + " stem file(s) downloaded."); });
+  chain.then(function () { setStatus(done + " stem file(s) downloaded, each one separate."); });
 });
 document.getElementById("btnExportMix2").addEventListener("click", function () { document.getElementById("btnExportMix").click(); });
 document.getElementById("btnExportStems2").addEventListener("click", function () { document.getElementById("btnExportStems").click(); });
@@ -2976,27 +3042,39 @@ function renderMixer() {
 }
 document.getElementById("masteringRow").addEventListener("click", function () { showView("viewMastering"); });
 document.getElementById("automixRow").addEventListener("click", function () {
-  var changed = 0, biggest = 0;
+  /* AutoMix v2: level by average loudness (RMS), not peaks. Peak leveling did
+     almost nothing when every clip already had one loud moment near max,
+     which is why it sounded like it did nothing. */
+  var TARGET = 0.14, changed = 0, biggest = 0;
   project.tracks.forEach(function (t) {
     t.clips.forEach(function (c) {
       var entry = buffers[c.bufferId];
-      if (!entry || !entry.peaks || !entry.peaks.length) return;
-      var peak = 0;
-      for (var i = 0; i < entry.peaks.length; i++) if (entry.peaks[i] > peak) peak = entry.peaks[i];
-      if (peak > 0.01) {
-        var before = c.gain;
-        c.gain = Math.min(2, (0.95 / peak) * c.gain);
-        if (Math.abs(c.gain - before) > 0.005) {
-          changed++;
-          var db = Math.abs(20 * Math.log10(c.gain / Math.max(0.01, before)));
-          if (db > biggest) biggest = db;
-        }
+      if (!entry || !entry.buffer) return;
+      var buf = entry.buffer, sr = buf.sampleRate, ch0 = buf.getChannelData(0);
+      var start = Math.floor((c.offset || 0) * sr);
+      var len = Math.min(ch0.length - start, Math.floor(c.duration * (c.rate || 1) * sr));
+      if (len <= 0) return;
+      var sum = 0, peak = 0, cnt = 0, step = Math.max(1, Math.floor(len / 200000));
+      for (var i = start; i < start + len; i += step) {
+        var v = ch0[i]; sum += v * v; cnt++;
+        var a = Math.abs(v); if (a > peak) peak = a;
+      }
+      if (!cnt || peak < 0.01) return;
+      var rms = Math.sqrt(sum / cnt);
+      if (rms < 0.005) return;
+      var mult = Math.min(TARGET / rms, 0.98 / peak, 3);
+      var before = c.gain;
+      c.gain = Math.max(0.05, Math.min(3, before * mult));
+      if (Math.abs(c.gain - before) > 0.01) {
+        changed++;
+        var db = Math.abs(20 * Math.log10(c.gain / Math.max(0.01, before)));
+        if (db > biggest) biggest = db;
       }
     });
   });
   if (changed && isPlaying) startPlayback(currentPos());
   scheduleAutosave();
-  setStatus(changed ? "AutoMix done - " + changed + " clip(s) leveled (biggest change " + biggest.toFixed(1) + " dB). If it was playing, it restarted so you can hear it." : "AutoMix: nothing to change - every clip already peaks at the same level, or there are no clips yet.");
+  setStatus(changed ? "AutoMix done - " + changed + " clip(s) leveled by loudness (biggest change " + biggest.toFixed(1) + " dB). If it was playing, it restarted so you can hear it." : "AutoMix: nothing to change - every clip is already at an even loudness, or there are no clips yet.");
 });
 
 /* ============================== SETTINGS EXTRAS ============================== */
@@ -3119,11 +3197,11 @@ document.getElementById("btnCountIn").addEventListener("click", function () {
 /* ============================== MASTERING PRESETS ============================== */
 var MAST_PRESETS = {
   universal: { low: 0, high: 0, comp: 25, gain: 100 },
-  fire:      { low: 4, high: 3, comp: 45, gain: 115 },
-  clarity:   { low: -2, high: 5, comp: 30, gain: 105 },
-  tape:      { low: 2, high: -3, comp: 35, gain: 100 },
-  punch:     { low: 6, high: 1, comp: 40, gain: 112 },
-  soft:      { low: 1, high: -1, comp: 15, gain: 95 }
+  fire:      { low: 6, high: 5, comp: 55, gain: 125 },
+  clarity:   { low: -3, high: 8, comp: 35, gain: 112 },
+  tape:      { low: 3, high: -5, comp: 45, gain: 105 },
+  punch:     { low: 9, high: 2, comp: 50, gain: 120 },
+  soft:      { low: 2, high: -2, comp: 20, gain: 95 }
 };
 var mastChoice = "universal";
 function applyMastPreset() {
@@ -3156,6 +3234,7 @@ document.querySelectorAll(".presetTile").forEach(function (tile) {
 document.getElementById("mastIntensity").addEventListener("input", function () {
   var v = parseInt(this.value, 10);
   document.getElementById("mastIntensityVal").textContent = v <= 3 ? "Light" : (v <= 7 ? "Normal" : "Heavy");
+  applyMastPreset();
 });
 document.getElementById("btnMastApply").addEventListener("click", applyMastPreset);
 document.getElementById("btnMasterFx").addEventListener("click", function () {
