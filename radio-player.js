@@ -141,6 +141,26 @@
       if (state.loop) { audio.currentTime = 0; audio.play(); }
       else next();
     });
+    // Dead file (404, bad URL): skip to the next track instead of
+    // wedging the player on a song that can never play. If every
+    // track in the queue fails, stop trying and sit paused.
+    var errStreak = 0;
+    audio.addEventListener('playing', function(){ errStreak = 0; });
+    audio.addEventListener('error', function(){
+      if (!state.queue.length) return;
+      errStreak++;
+      if (errStreak >= state.queue.length) {
+        errStreak = 0;
+        state.playing = false;
+        render();
+        saveState();
+        return;
+      }
+      state.index = (state.index + 1) % state.queue.length;
+      state.position = 0;
+      loadCurrent(true);
+      saveState();
+    });
     audio.addEventListener('play', function(){
       state.playing = true;
       document.getElementById('rmPlay').textContent = '❚❚';
