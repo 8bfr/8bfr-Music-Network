@@ -57,7 +57,6 @@ body{font-family:'Work Sans',sans-serif;background:linear-gradient(#0b0014,#000)
 <div class="tabs">
 <button class="tab active" onclick="switchTab('dms',this)">✉️ DMs</button>
 <button class="tab" onclick="switchTab('chat',this)">💬 Chat</button>
-<button class="tab" onclick="switchTab('kidzone',this)">🧸 KidZone</button>
 <button class="tab" onclick="switchTab('flagged',this)">🚩 Flagged <span class="badge-count" id="flaggedCount">0</span></button>
 <button class="tab" onclick="switchTab('verifications',this)">👨‍👩‍👧 Verify</button>
 </div>
@@ -93,14 +92,13 @@ async function init(){
   // Live updates
   db.channel('monitor-dms').on('postgres_changes',{event:'INSERT',schema:'public',table:'direct_messages'},()=>{if(currentTab==='dms')loadCurrentTab();}).subscribe();
   db.channel('monitor-chat').on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages'},()=>{if(currentTab==='chat')loadCurrentTab();}).subscribe();
-  db.channel('monitor-kz').on('postgres_changes',{event:'INSERT',schema:'public',table:'kidzone_messages'},()=>{if(currentTab==='kidzone')loadCurrentTab();}).subscribe();
 }
 
 function switchTab(tab,btn){
   currentTab=tab;page=0;
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   btn.classList.add('active');
-  document.getElementById('roomFilter').style.display=(tab==='chat'||tab==='kidzone')?'inline-block':'none';
+  document.getElementById('roomFilter').style.display=(tab==='chat')?'inline-block':'none';
   loadCurrentTab();
 }
 
@@ -109,7 +107,6 @@ function loadCurrentTab(){
   switch(currentTab){
     case 'dms':loadDMs();break;
     case 'chat':loadChat();break;
-    case 'kidzone':loadKidZone();break;
     case 'flagged':loadFlagged();break;
     case 'verifications':loadVerifications();break;
   }
@@ -130,13 +127,6 @@ async function loadChat(){
   renderMessages(allMessages.map(m=>({id:m.id,sender:m.profiles?m.profiles.display_name:'Unknown',senderUser:m.profiles?m.profiles.username:'',role:m.profiles?m.profiles.role:'',room:m.room,content:m.message,hidden:m.hidden,time:m.created_at,type:'chat'})));
 }
 
-async function loadKidZone(){
-  const room=document.getElementById('roomFilter').value||null;
-  const{data,error}=await db.rpc('fn_owner_kidzone_monitor',{p_room:room,p_limit:LIMIT});
-  if(error){document.getElementById('content').innerHTML='<div class="empty">Error: '+error.message+'</div>';return;}
-  allMessages=data||[];
-  renderMessages(allMessages.map(m=>({id:m.id,sender:m.kid_name||'Unknown Kid',senderUser:m.kid_username,parentName:m.parent_name,ageGroup:m.age_group,room:m.room,content:m.message,hidden:m.hidden,time:m.created_at,type:'kidzone'})));
-}
 
 async function loadFlagged(){
   const{data}=await db.from('owner_flagged_content').select('*').order('created_at',{ascending:false}).limit(50);
@@ -144,7 +134,7 @@ async function loadFlagged(){
   if(!data||!data.length){box.innerHTML='<div class="empty">✅ No flagged content. All clear!</div>';return;}
   box.innerHTML=data.map(f=>{
     const statusColor=f.status==='pending'?'var(--yellow)':f.status==='flagged'?'var(--red)':'var(--green)';
-    return '<div class="msg-row flagged"><div class="msg-meta"><div style="font-weight:600;color:'+statusColor+';">'+(f.source==='dm_report'?'🚩 DM Report':'⚠️ Kid Upload')+'</div><div>'+f.status+'</div></div><div class="msg-content"><div class="msg-sender">'+esc(f.reporter_name||'')+' reported '+esc(f.reported_name||'')+'</div><div style="margin-top:.2rem;color:var(--dim);">"'+esc((f.content_preview||'').substring(0,100))+'"</div>'+(f.reason?'<div style="margin-top:.2rem;font-size:.75rem;color:var(--yellow);">Reason: '+esc(f.reason)+'</div>':'')+'</div><div class="msg-time">'+timeAgo(f.created_at)+'</div></div>';
+    return '<div class="msg-row flagged"><div class="msg-meta"><div style="font-weight:600;color:'+statusColor+';">'+(f.source==='dm_report'?'🚩 DM Report':'⚠️ Flagged Upload')+'</div><div>'+f.status+'</div></div><div class="msg-content"><div class="msg-sender">'+esc(f.reporter_name||'')+' reported '+esc(f.reported_name||'')+'</div><div style="margin-top:.2rem;color:var(--dim);">"'+esc((f.content_preview||'').substring(0,100))+'"</div>'+(f.reason?'<div style="margin-top:.2rem;font-size:.75rem;color:var(--yellow);">Reason: '+esc(f.reason)+'</div>':'')+'</div><div class="msg-time">'+timeAgo(f.created_at)+'</div></div>';
   }).join('');
 }
 
