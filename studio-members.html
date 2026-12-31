@@ -345,7 +345,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2026-12-31 R21";
+  var BUILD = "2026-12-31 R22";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -377,7 +377,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R21</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R22</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -597,7 +597,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R21</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R22</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -713,6 +713,15 @@
       <span class="dot" style="background:#0ca678;">P</span>
       <span><span class="st">Import Project File</span><br><span class="ss">Bring a project file back into the studio</span></span>
     </button>
+    <button class="sheetItem" id="btnCloudSave">
+      <span class="dot" style="background:#228be6;">C</span>
+      <span><span class="st">Save to Cloud</span><br><span class="ss">Keep 1 project on 8bfr.com - open it from any device</span></span>
+    </button>
+    <button class="sheetItem" id="btnCloudLoad">
+      <span class="dot" style="background:#12b886;">C</span>
+      <span><span class="st">Open from Cloud</span><br><span class="ss">Bring your cloud project back into the studio</span></span>
+    </button>
+    <div id="cloudInfo" style="font-size:12px; color:#98989f; line-height:1.5; margin:2px 2px 10px;">Cloud: not checked yet.</div>
     <button class="sheetItem" id="btnExportMix">
       <span class="dot" style="background:#f5c542; color:#000;">W</span>
       <span><span class="st">Mixdown WAV</span><br><span class="ss">The finished song as one file</span></span>
@@ -2909,6 +2918,15 @@ document.getElementById("btnExportProject").addEventListener("click", function (
   }).catch(function () { setStatus("Project export failed."); });
 });
 document.getElementById("btnImportProject").addEventListener("click", function () { document.getElementById("loadInput").click(); });
+function importProjectData(data) {
+  var blobMap = {};
+  Object.keys(data.blobs || {}).forEach(function (bid) { var it = data.blobs[bid]; blobMap[bid] = { blob: b64ToBlob(it.b64, it.type), name: it.name }; });
+  var name = data.name || "Imported Project";
+  dbPut({ name: name, project: data.project, blobs: blobMap, savedAt: Date.now() }).then(function () {
+    refreshProjectList();
+    openRecordByName(name);
+  }).catch(function () { setStatus("Project import failed - storage may be full."); });
+}
 document.getElementById("loadInput").addEventListener("change", function () {
   var file = this.files && this.files[0];
   this.value = "";
@@ -2918,14 +2936,108 @@ document.getElementById("loadInput").addEventListener("change", function () {
     var data;
     try { data = JSON.parse(txt); } catch (e) { setStatus("That file is not an 8BFR project file."); return; }
     if (!data || data.kind !== "project" || !data.project) { setStatus("That file is not an 8BFR project file."); return; }
-    var blobMap = {};
-    Object.keys(data.blobs || {}).forEach(function (bid) { var it = data.blobs[bid]; blobMap[bid] = { blob: b64ToBlob(it.b64, it.type), name: it.name }; });
-    var name = data.name || "Imported Project";
-    dbPut({ name: name, project: data.project, blobs: blobMap, savedAt: Date.now() }).then(function () {
-      refreshProjectList();
-      openRecordByName(name);
-    }).catch(function () { setStatus("Project import failed - storage may be full."); });
+    importProjectData(data);
   }).catch(function () { setStatus("Could not read that file."); });
+});
+
+/* ============================== CLOUD SAVE / LOAD (R2 via gateway) ============================== */
+var CLOUD_API = "https://8bfr-api.vercel.app";
+function cloudSession() {
+  try {
+    var raw = localStorage.getItem("sb-hbyoilmzlmqnapwodfxh-auth-token");
+    if (!raw) return null;
+    var s = JSON.parse(raw);
+    if (!s || !s.access_token) return null;
+    if (s.expires_at && s.expires_at * 1000 <= Date.now()) return null;
+    return s;
+  } catch (e) { return null; }
+}
+function cloudHeaders() {
+  var s = cloudSession();
+  if (!s) return null;
+  return { "Authorization": "Bearer " + s.access_token, "Content-Type": "application/json" };
+}
+function renderCloudInfo(d) {
+  var el = document.getElementById("cloudInfo");
+  if (!el) return;
+  if (!d) { el.textContent = "Cloud: could not check right now."; return; }
+  if (d.error === "cloud_not_configured") { el.textContent = "Cloud: not switched on yet."; return; }
+  if (d.exists) {
+    var mb = (d.size / 1048576).toFixed(1);
+    var when = d.savedAt ? new Date(d.savedAt).toLocaleString() : "";
+    var used = typeof d.siteUsed === "number" ? " Site: " + (d.siteUsed / 1073741824).toFixed(2) + " GB of 10 GB used." : "";
+    el.textContent = "Cloud: 1 project saved (" + mb + " MB)" + (when ? " - " + when : "") + "." + used;
+  } else {
+    el.textContent = "Cloud: nothing saved yet. You can keep 1 project in the cloud.";
+  }
+}
+function refreshCloudInfo() {
+  var el = document.getElementById("cloudInfo");
+  if (!el) return;
+  var h = cloudHeaders();
+  if (!h) { el.textContent = "Cloud: sign in on 8bfr.com to use cloud saving."; return; }
+  fetch(CLOUD_API + "/api/studio-cloud-info", { headers: h })
+    .then(function (r) { return r.json(); })
+    .then(function (d) { renderCloudInfo(d); })
+    .catch(function () { renderCloudInfo(null); });
+}
+function packProjectBlob(name) {
+  var out = { app: "8bfr-studio", kind: "project", version: 1, name: name, savedAt: Date.now(), project: JSON.parse(JSON.stringify(project)), blobs: {} };
+  var jobs = Object.keys(buffers).map(function (bid) {
+    var entry = buffers[bid];
+    var blob = entry.blob || (entry.buffer ? bufferToWavBlob(entry.buffer) : null);
+    if (!blob) return Promise.resolve();
+    return blobToB64(blob).then(function (b64) { out.blobs[bid] = { name: entry.name, type: blob.type || "audio/wav", b64: b64 }; });
+  });
+  return Promise.all(jobs).then(function () {
+    return new Blob([JSON.stringify(out)], { type: "application/json" });
+  });
+}
+document.getElementById("btnCloudSave").addEventListener("click", function () {
+  var h = cloudHeaders();
+  if (!h) { setStatus("Sign in on 8bfr.com first, then come back and save to cloud."); return; }
+  if (!confirm("You can only save 1 project at a time here. Saving replaces the project you already have stored. Export any other projects to your Drive before closing.")) return;
+  var name = project.name || "Untitled Song";
+  setStatus("Packing project for the cloud...");
+  packProjectBlob(name).then(function (blob) {
+    setStatus("Saving to cloud...");
+    return fetch(CLOUD_API + "/api/studio-cloud-save", { method: "POST", headers: h, body: JSON.stringify({ size: blob.size }) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.error === "site_limit") { setStatus("10GB site limit reached - export to Drive instead."); return null; }
+        if (d && d.error === "cloud_not_configured") { setStatus("Cloud saving is not switched on yet."); return null; }
+        if (!d || !d.putUrl) { setStatus("Cloud save failed - please try again."); return null; }
+        return fetch(d.putUrl, { method: "PUT", body: blob }).then(function (up) {
+          if (!up.ok) { setStatus("Cloud save failed - please try again."); return null; }
+          return fetch(CLOUD_API + "/api/studio-cloud-info", { headers: h })
+            .then(function (r) { return r.json(); })
+            .then(function (info) {
+              renderCloudInfo(info);
+              setStatus("Saved to cloud: " + name + " (" + (blob.size / 1048576).toFixed(1) + " MB).");
+            });
+        });
+      });
+  }).catch(function () { setStatus("Cloud save failed - check your connection and try again."); });
+});
+document.getElementById("btnCloudLoad").addEventListener("click", function () {
+  var h = cloudHeaders();
+  if (!h) { setStatus("Sign in on 8bfr.com first, then come back and save to cloud."); return; }
+  setStatus("Checking your cloud project...");
+  fetch(CLOUD_API + "/api/studio-cloud-load", { headers: h })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d && d.error === "no_cloud_project") { setStatus("No cloud project saved yet."); return null; }
+      if (d && d.error === "cloud_not_configured") { setStatus("Cloud saving is not switched on yet."); return null; }
+      if (!d || !d.getUrl) { setStatus("Cloud open failed - please try again."); return null; }
+      setStatus("Downloading your cloud project...");
+      return fetch(d.getUrl).then(function (r) { return r.text(); }).then(function (txt) {
+        var data;
+        try { data = JSON.parse(txt); } catch (e) { setStatus("That cloud project file looks damaged."); return; }
+        if (!data || data.kind !== "project" || !data.project) { setStatus("That cloud project file looks damaged."); return; }
+        importProjectData(data);
+      });
+    })
+    .catch(function () { setStatus("Cloud open failed - check your connection and try again."); });
 });
 
 document.getElementById("btnLoad").addEventListener("click", function () {
@@ -3183,7 +3295,7 @@ document.getElementById("sheetImport").addEventListener("click", function () {
   document.getElementById("btnImport").click();
   selTrackId = keep;
 });
-document.getElementById("btnActions").addEventListener("click", function () { openSheet("sheetActions"); });
+document.getElementById("btnActions").addEventListener("click", function () { openSheet("sheetActions"); refreshCloudInfo(); });
 document.getElementById("actionsClose").addEventListener("click", function () { closeSheet("sheetActions"); });
 document.getElementById("actionsHome").addEventListener("click", function () { closeSheet("sheetActions"); showView("viewHome"); });
 ["btnSave", "btnExportMix", "btnExportStems", "btnImport", "btnLoad"].forEach(function (id) {
@@ -3982,7 +4094,7 @@ document.getElementById("sheetBass").addEventListener("click", function () {
 /* ============================== BANDLAB-MATCH WIRING ============================== */
 document.getElementById("btnSnap").classList.toggle("active", snapOn);
 document.getElementById("btnAddRound").addEventListener("click", function () { openSheet("sheetNewTrack"); });
-document.getElementById("btnActionsM").addEventListener("click", function () { openSheet("sheetActions"); });
+document.getElementById("btnActionsM").addEventListener("click", function () { openSheet("sheetActions"); refreshCloudInfo(); });
 
 /* ============================== TRACK MENU (mixer three-dot) ============================== */
 var menuTrackId = null;
