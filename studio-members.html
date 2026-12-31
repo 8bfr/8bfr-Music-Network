@@ -345,7 +345,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2026-12-31 R18";
+  var BUILD = "2026-12-31 R19";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -373,7 +373,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R18</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R19</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -593,7 +593,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R18</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R19</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -2919,11 +2919,26 @@ function openRecordByName(name) {
     Promise.all(jobs).then(function () {
       pushUndo();
       project = rec.project;
+      /* Audio saved in this copy but not placed on any track still matters -
+         put it on a Recovered Audio track so it can be heard and exported. */
+      var used = {};
+      project.tracks.forEach(function (t) { (t.clips || []).forEach(function (c) { used[c.bufferId] = true; }); });
+      var orphans = Object.keys(rec.blobs || {}).filter(function (bid) { return !used[bid] && buffers[bid]; });
+      if (orphans.length) {
+        var rt = newTrack("Recovered Audio", project.tracks.length);
+        var pos = 0;
+        orphans.forEach(function (bid) {
+          var dur = buffers[bid].buffer ? buffers[bid].buffer.duration : 0;
+          rt.clips.push({ id: uid(), bufferId: bid, start: pos, offset: 0, duration: dur, gain: 1, fadeIn: 0, fadeOut: 0, rate: 1 });
+          pos += dur + 0.25;
+        });
+        project.tracks.push(rt);
+      }
       playPos = 0; selClipId = null; selTrackId = project.tracks.length ? project.tracks[0].id : null;
       rebuildAllChains();
       renderAll();
       showView("viewStudio");
-      setStatus("Opened a saved copy. Save it with a name from the cloud button so it stays for good.");
+      setStatus(orphans.length ? "Opened a saved copy - " + orphans.length + " loose recording(s) were put on the Recovered Audio track. Save with a name so they stay for good." : "Opened a saved copy. Save it with a name from the cloud button so it stays for good.");
     });
   }).catch(function () { setStatus("Open failed."); });
 }
@@ -2940,7 +2955,8 @@ document.getElementById("btnScanRecovery").addEventListener("click", function ()
           (rec.project.tracks || []).forEach(function (t) { clips += (t.clips || []).length; });
           var bytes = 0;
           Object.keys(rec.blobs || {}).forEach(function (bid) { var b = rec.blobs[bid].blob; if (b && b.size) bytes += b.size; });
-          rows.push({ name: k, clips: clips, mb: (bytes / 1048576).toFixed(1), when: rec.savedAt ? new Date(rec.savedAt).toLocaleString() : "unknown time" });
+          var names = Object.keys(rec.blobs || {}).map(function (bid) { var it = rec.blobs[bid]; return (it.name || "audio") + " (" + ((it.blob && it.blob.size) ? (it.blob.size / 1048576).toFixed(1) : "0") + " MB)"; });
+          rows.push({ name: k, clips: clips, mb: (bytes / 1048576).toFixed(1), when: rec.savedAt ? new Date(rec.savedAt).toLocaleString() : "unknown time", names: names });
         }).catch(function () {});
       });
     });
@@ -2957,7 +2973,7 @@ document.getElementById("btnScanRecovery").addEventListener("click", function ()
         else if (r.name === "__autosave___prev2") label = "Session backup 2 (auto)";
         row.innerHTML = '<div style="font-weight:bold; color:#fff;"></div><div style="font-size:12px; color:#98989f; margin:2px 0 8px;"></div>';
         row.children[0].textContent = label;
-        row.children[1].textContent = r.clips + " recording(s) - " + r.mb + " MB - saved " + r.when;
+        row.children[1].textContent = r.clips + " recording(s) - " + r.mb + " MB - saved " + r.when + (r.names.length ? " - files: " + r.names.join(", ") : "");
         var btn = document.createElement("button");
         btn.textContent = "OPEN";
         btn.className = "grow";
