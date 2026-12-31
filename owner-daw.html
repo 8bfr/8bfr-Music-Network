@@ -334,7 +334,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-29 R13</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R14</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -551,7 +551,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-29 R13</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R14</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -1655,6 +1655,7 @@ function finishRecording() {
     track.clips.sort(function (a, b) { return a.start - b.start; });
     playPos = recStartPos;
     renderAll();
+    scheduleAutosave();
     setStatus("Recorded on " + track.name + ". Drag it to line it up, or hit PLAY to hear it with the song.");
   }).catch(function () { setStatus("The recording could not be read back - try again."); });
 }
@@ -2754,11 +2755,14 @@ function doAutosave() {
     else if (entry.buffer) blobMap[bid] = { blob: bufferToWavBlob(entry.buffer), name: entry.name };
   });
   var record = { name: AUTOSAVE_NAME, project: JSON.parse(JSON.stringify(project)), blobs: blobMap, savedAt: Date.now() };
-  /* Keep the previous autosave as a backup copy, so one bad save can never
-     wipe the only copy of a project. */
-  dbGet(AUTOSAVE_NAME).then(function (old) {
-    var chain = (old && old.project) ? dbPut({ name: AUTOSAVE_NAME + "_prev", project: old.project, blobs: old.blobs, savedAt: old.savedAt }) : Promise.resolve();
-    return chain.then(function () { return dbPut(record); });
+  /* Keep the two previous autosaves as backup copies, so one bad save can
+     never wipe the only copy of a project. */
+  dbGet(AUTOSAVE_NAME + "_prev").then(function (prevRec) {
+    var c1 = (prevRec && prevRec.project) ? dbPut({ name: AUTOSAVE_NAME + "_prev2", project: prevRec.project, blobs: prevRec.blobs, savedAt: prevRec.savedAt }) : Promise.resolve();
+    return c1.then(function () { return dbGet(AUTOSAVE_NAME); }).then(function (old) {
+      var c2 = (old && old.project) ? dbPut({ name: AUTOSAVE_NAME + "_prev", project: old.project, blobs: old.blobs, savedAt: old.savedAt }) : Promise.resolve();
+      return c2.then(function () { return dbPut(record); });
+    });
   })
     .then(function () {
       var ss = document.getElementById("saveState");
@@ -2778,7 +2782,10 @@ function initAutosaveRestore() {
       /* Main copy missing or damaged - fall back to the backup copy. */
       return dbGet(AUTOSAVE_NAME + "_prev").then(function (prev) {
         if (prev && prev.project && prev.project.tracks) { restoreRecord(prev); return; }
-        autosaveReady = true;
+        return dbGet(AUTOSAVE_NAME + "_prev2").then(function (prev2) {
+          if (prev2 && prev2.project && prev2.project.tracks) { restoreRecord(prev2); return; }
+          autosaveReady = true;
+        });
       });
     }
     restoreRecord(rec);
@@ -2908,7 +2915,28 @@ document.getElementById("btnMixerView").addEventListener("click", function () {
 });
 
 /* ============================== HOME ============================== */
+function snapshotCurrentProject() {
+  if (!project || !project.tracks) return;
+  var has = project.tracks.some(function (t) { return t.clips && t.clips.length; });
+  if (!has) return;
+  var blobMap = {};
+  Object.keys(buffers).forEach(function (bid) {
+    var entry = buffers[bid];
+    if (entry.blob) blobMap[bid] = { blob: entry.blob, name: entry.name };
+    else if (entry.buffer) blobMap[bid] = { blob: bufferToWavBlob(entry.buffer), name: entry.name };
+  });
+  dbPut({ name: "Recovered Session (auto)", project: JSON.parse(JSON.stringify(project)), blobs: blobMap, savedAt: Date.now() }).then(function () { refreshProjectList(); });
+}
 function freshProject() {
+  var hasClips = project && project.tracks && project.tracks.some(function (t) { return t.clips && t.clips.length; });
+  if (hasClips) {
+    if (!confirm("Your last session has recordings in it. Starting fresh keeps it safe in Recent Projects as Recovered Session (auto). Start a new project?")) {
+      showView("viewStudio");
+      setStatus("Your last session is still here. Save it with a name from the cloud button so it stays for good.");
+      return false;
+    }
+    snapshotCurrentProject();
+  }
   stopPlayback();
   sessionEpoch++;
   project = newProject();
@@ -2919,6 +2947,7 @@ function freshProject() {
   document.getElementById("lyricsArea").value = "";
   document.getElementById("keySelect").value = project.key;
   renderAll();
+  return true;
 }
 function renderHome() {
   var list = document.getElementById("recentList");
@@ -2942,14 +2971,14 @@ function renderHome() {
     });
   });
 }
-document.getElementById("homeNew").addEventListener("click", function () { freshProject(); showView("viewStudio"); setStatus("New project. Import a beat or tap + to add a track."); });
+document.getElementById("homeNew").addEventListener("click", function () { if (!freshProject()) return; showView("viewStudio"); setStatus("New project. Import a beat or tap + to add a track."); });
 document.getElementById("homeResume").addEventListener("click", function () { showView("viewStudio"); renderAll(); });
 document.getElementById("homeImport").addEventListener("click", function () {
-  freshProject(); showView("viewStudio");
+  if (!freshProject()) return; showView("viewStudio");
   document.getElementById("btnImport").click();
 });
 document.getElementById("homeRecord").addEventListener("click", function () {
-  freshProject(); showView("viewStudio");
+  if (!freshProject()) return; showView("viewStudio");
   if (!project.tracks.length) { project.tracks.push(newTrack("Vocals", 0)); renderAll(); }
   selectTrack(project.tracks[0].id);
   setStatus("Vocals track ready. Tap the red button and rap - it records right here.");
