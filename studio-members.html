@@ -346,7 +346,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2026-12-31 R24";
+  var BUILD = "2026-12-31 R25";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -378,7 +378,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R24</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R25</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -598,7 +598,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R24</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R25</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -797,6 +797,8 @@
       </select>
     </div>
     <div class="frow"><button id="btnNormalize" style="flex:1">NORMALIZE</button><button id="btnReverse" style="flex:1">REVERSE</button></div>
+    <div class="frow"><button id="btnStreamLevel" style="flex:1">Streaming Level</button></div>
+    <div id="streamLevelStatus" style="font-size:13px; color:#f5c542; min-height:18px; line-height:1.5;"></div>
     <div style="margin:16px 0 4px; font-size:12px; letter-spacing:2px; color:#98989f;">TOOLS</div>
     <div class="frow"><label>Transpose</label><button id="btnTpDown" style="width:44px; flex:0 0 44px;">-</button><span class="val" id="tpVal" style="width:52px; text-align:center;">0 st</span><button id="btnTpUp" style="width:44px; flex:0 0 44px;">+</button><button id="btnTpGo" style="flex:1">APPLY</button></div>
     <div class="frow"><label>Stretch</label><input type="range" id="tsRange" min="50" max="200" step="5" value="100"><span class="val" id="tsVal">100%</span></div>
@@ -4868,6 +4870,184 @@ function ctRun(btn, statusText, fn) {
     btn.textContent = old;
   }, 30);
 }
+/* ---- Streaming Level ----
+   One tap sets the selected clip to the loudness the streaming services
+   play at: -14 LUFS integrated, true peak no higher than -1 dBTP.
+   Loudness is measured the BS.1770 way (K-weighting filters plus
+   absolute and relative gating) - never by peaks alone. If plain gain
+   would push a peak over the ceiling, the clip is rendered through a
+   limiter instead, so it still lands on the target without clipping.
+   The result goes in through ctApply, the same buffer swap the other
+   clip tools use, so it saves, autosaves and undoes exactly like they
+   do. The clip's own volume setting is folded into the measurement and
+   reset to 100% afterwards, so what he hears is the level he gets. */
+var SL_TARGET_LUFS = -14, SL_CEILING_DBTP = -1;
+function slKWeight(fs) {
+  var f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196;
+  var K = Math.tan(Math.PI * f0 / fs), Vh = Math.pow(10, G / 20), Vb = Math.pow(Vh, 0.4996667741545416);
+  var a0 = 1 + K / Q + K * K;
+  var pre = { b0: (Vh + Vb * K / Q + K * K) / a0, b1: 2 * (K * K - Vh) / a0, b2: (Vh - Vb * K / Q + K * K) / a0, a1: 2 * (K * K - 1) / a0, a2: (1 - K / Q + K * K) / a0 };
+  f0 = 38.13547087602444; Q = 0.5003270373238773;
+  K = Math.tan(Math.PI * f0 / fs);
+  var dn = 1 + K / Q + K * K;
+  var rlb = { b0: 1, b1: -2, b2: 1, a1: 2 * (K * K - 1) / dn, a2: (1 - K / Q + K * K) / dn };
+  return [pre, rlb];
+}
+function slMeasureLoudness(srcB, segStart, segLen, mult) {
+  var fs = srcB.sampleRate, nCh = srcB.numberOfChannels, filt = slKWeight(fs);
+  var hopLen = Math.max(1, Math.round(0.1 * fs)), blockLen = 4 * hopLen;
+  var shortSeg = segLen < blockLen;
+  var nBlocks = shortSeg ? 1 : (Math.floor((segLen - blockLen) / hopLen) + 1);
+  var blockZ = new Float64Array(nBlocks);
+  var peak = 0;
+  for (var ch = 0; ch < nCh; ch++) {
+    var data = srcB.getChannelData(ch);
+    var w = 1;
+    if (nCh > 2) w = (ch === 3) ? 0 : (ch > 3 ? 1.41 : 1);
+    var p = filt[0], r = filt[1];
+    var x1 = 0, x2 = 0, y1 = 0, y2 = 0, u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+    var nHops = Math.ceil(segLen / hopLen);
+    var hopSum = new Float64Array(nHops);
+    for (var i = 0; i < segLen; i++) {
+      var x = data[segStart + i] * mult, ax = Math.abs(x);
+      if (ax > peak) peak = ax;
+      var y = p.b0 * x + p.b1 * x1 + p.b2 * x2 - p.a1 * y1 - p.a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y;
+      var v = r.b0 * y + r.b1 * u1 + r.b2 * u2 - r.a1 * v1 - r.a2 * v2;
+      u2 = u1; u1 = y; v2 = v1; v1 = v;
+      hopSum[(i / hopLen) | 0] += v * v;
+    }
+    if (shortSeg) {
+      var tot = 0;
+      for (var h = 0; h < nHops; h++) tot += hopSum[h];
+      blockZ[0] += w * tot / segLen;
+    } else {
+      for (var j = 0; j < nBlocks; j++)
+        blockZ[j] += w * (hopSum[j] + hopSum[j + 1] + hopSum[j + 2] + hopSum[j + 3]) / blockLen;
+    }
+  }
+  var absZ = Math.pow(10, (-70 + 0.691) / 10), sum = 0, cnt = 0, j2;
+  for (j2 = 0; j2 < nBlocks; j2++) if (blockZ[j2] > absZ) { sum += blockZ[j2]; cnt++; }
+  if (!cnt) return { lufs: -Infinity, peak: peak };
+  var prelim = -0.691 + 10 * Math.log10(sum / cnt);
+  var relZ = Math.pow(10, (prelim - 20 + 0.691) / 10);
+  sum = 0; cnt = 0;
+  for (j2 = 0; j2 < nBlocks; j2++) if (blockZ[j2] > absZ && blockZ[j2] > relZ) { sum += blockZ[j2]; cnt++; }
+  if (!cnt) return { lufs: -Infinity, peak: peak };
+  return { lufs: -0.691 + 10 * Math.log10(sum / cnt), peak: peak };
+}
+function slTruePeak(srcB, segStart, segLen, mult) {
+  var tp = 0, end = segStart + segLen;
+  for (var ch = 0; ch < srcB.numberOfChannels; ch++) {
+    var d = srcB.getChannelData(ch), sp = 0, i, a;
+    for (i = segStart; i < end; i++) { a = Math.abs(d[i]); if (a > sp) sp = a; }
+    if (sp === 0) continue;
+    if (sp > tp) tp = sp;
+    var thresh = sp * 0.5;
+    for (var j = segStart + 1; j < end - 1; j++) {
+      var v0 = Math.abs(d[j]);
+      if (v0 < thresh || v0 < Math.abs(d[j - 1]) || v0 < Math.abs(d[j + 1])) continue;
+      for (var side = 0; side < 2; side++) {
+        var c = (side === 0) ? j - 1 : j;
+        var p0 = d[Math.max(segStart, c - 1)], p1 = d[c], p2 = d[c + 1], p3 = d[Math.min(end - 1, c + 2)];
+        for (var k = 1; k < 8; k++) {
+          var t = k / 8, t2 = t * t, t3 = t2 * t;
+          var val = 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3);
+          var av = Math.abs(val); if (av > tp) tp = av;
+        }
+      }
+    }
+  }
+  return tp * mult;
+}
+function slGainCopy(seg, mult) {
+  var b = AC.createBuffer(seg.srcB.numberOfChannels, seg.segLen, seg.sr);
+  for (var ch = 0; ch < seg.srcB.numberOfChannels; ch++) {
+    var src = seg.srcB.getChannelData(ch), dst = b.getChannelData(ch);
+    for (var i = 0; i < seg.segLen; i++) dst[i] = src[seg.segStart + i] * mult;
+  }
+  return b;
+}
+function slScaleInPlace(buf, mult) {
+  for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+    var d = buf.getChannelData(ch);
+    for (var i = 0; i < d.length; i++) d[i] *= mult;
+  }
+}
+function slFail(btn, old, statusEl, msg) {
+  btn.textContent = old;
+  setStatus(msg);
+  if (statusEl) statusEl.textContent = msg;
+}
+function slApplyResult(f, buf, netDb, btn, old, statusEl) {
+  var txt = "Streaming level set (" + (netDb >= 0 ? "+" : "") + netDb.toFixed(1) + " dB)";
+  ctApply(f, buf, " (streaming level)", null, txt + " - this recording now sits at the loudness the streaming services play at.");
+  f.clip.gain = 1;
+  syncClipPanel();
+  if (typeof scheduleAutosave === "function") scheduleAutosave();
+  btn.textContent = old;
+  if (statusEl) statusEl.textContent = txt;
+}
+function slRenderLimited(f, seg, preGain, origLufs, btn, old, statusEl) {
+  var ceil = Math.pow(10, SL_CEILING_DBTP / 20);
+  var off = new OfflineAudioContext(seg.srcB.numberOfChannels, seg.segLen, seg.sr);
+  var src = off.createBufferSource();
+  src.buffer = ctCopySegment(seg.srcB, seg.segStart, seg.segLen);
+  var g = off.createGain(); g.gain.value = preGain;
+  var lim = off.createDynamicsCompressor();
+  lim.threshold.value = SL_CEILING_DBTP; lim.knee.value = 0; lim.ratio.value = 20;
+  lim.attack.value = 0.002; lim.release.value = 0.25;
+  src.connect(g); g.connect(lim); lim.connect(off.destination);
+  src.start();
+  off.startRendering().then(function (rendered) {
+    try {
+      var m2 = slMeasureLoudness(rendered, 0, rendered.length, 1);
+      if (isFinite(m2.lufs)) {
+        var fixDb = SL_TARGET_LUFS - m2.lufs;
+        if (fixDb > 0.05) {
+          var tpNow = slTruePeak(rendered, 0, rendered.length, 1);
+          var room = tpNow > 0 ? (ceil / tpNow) : Infinity;
+          var want = Math.pow(10, fixDb / 20);
+          var scale = Math.min(want, Math.max(1, room));
+          if (scale > 1) slScaleInPlace(rendered, scale);
+        }
+      }
+      var tpF = slTruePeak(rendered, 0, rendered.length, 1);
+      if (tpF > ceil) slScaleInPlace(rendered, ceil / tpF);
+      var mF = slMeasureLoudness(rendered, 0, rendered.length, 1);
+      var net = isFinite(mF.lufs) ? (mF.lufs - origLufs) : (SL_TARGET_LUFS - origLufs);
+      slApplyResult(f, rendered, net, btn, old, statusEl);
+    } catch (e) { slFail(btn, old, statusEl, "Streaming Level hit a problem - nothing was changed."); }
+  }).catch(function () { slFail(btn, old, statusEl, "Streaming Level hit a problem - nothing was changed."); });
+}
+document.getElementById("btnStreamLevel").addEventListener("click", function () {
+  var f = selClipId ? clipById(selClipId) : null;
+  if (!f) { setStatus("Select a clip first."); return; }
+  ensureCtx();
+  var seg = ctSegOf(f);
+  if (!seg) { setStatus("That clip is too short for this tool."); return; }
+  var btn = this, old = btn.textContent;
+  var statusEl = document.getElementById("streamLevelStatus");
+  btn.textContent = "Working...";
+  setStatus("Streaming Level: measuring how loud this recording is...");
+  if (statusEl) statusEl.textContent = "Measuring loudness...";
+  setTimeout(function () {
+    try {
+      var cg = (f.clip.gain > 0) ? f.clip.gain : 1;
+      var m = slMeasureLoudness(seg.srcB, seg.segStart, seg.segLen, cg);
+      if (!isFinite(m.lufs) || m.peak <= 0) { slFail(btn, old, statusEl, "Too quiet to measure."); return; }
+      var needDb = SL_TARGET_LUFS - m.lufs;
+      var gainLin = Math.pow(10, needDb / 20);
+      var ceil = Math.pow(10, SL_CEILING_DBTP / 20);
+      var srcTp = slTruePeak(seg.srcB, seg.segStart, seg.segLen, cg);
+      if (srcTp * gainLin <= ceil) {
+        slApplyResult(f, slGainCopy(seg, cg * gainLin), needDb, btn, old, statusEl);
+      } else {
+        slRenderLimited(f, seg, cg * gainLin, m.lufs, btn, old, statusEl);
+      }
+    } catch (e) { slFail(btn, old, statusEl, "Streaming Level hit a problem - nothing was changed."); }
+  }, 30);
+});
 /* ---- Transpose ---- */
 var ctTpSemis = 0;
 function ctTpShow() {
