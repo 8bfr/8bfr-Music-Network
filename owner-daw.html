@@ -323,7 +323,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2026-12-31 R20";
+  var BUILD = "2026-12-31 R21";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -355,7 +355,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R20</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R21</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -576,7 +576,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R20</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R21</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -682,6 +682,14 @@
     <button class="sheetItem" id="btnSave">
       <span class="dot" style="background:#2f9e44;">S</span>
       <span><span class="st">Save</span><br><span class="ss">Keeps the project and its audio in this browser</span></span>
+    </button>
+    <button class="sheetItem" id="btnExportProject">
+      <span class="dot" style="background:#e8590c;">P</span>
+      <span><span class="st">Download Project File</span><br><span class="ss">The whole project as one file - keep it in Drive or anywhere safe</span></span>
+    </button>
+    <button class="sheetItem" id="btnImportProject">
+      <span class="dot" style="background:#0ca678;">P</span>
+      <span><span class="st">Import Project File</span><br><span class="ss">Bring a project file back into the studio</span></span>
     </button>
     <button class="sheetItem" id="btnExportMix">
       <span class="dot" style="background:#f5c542; color:#000;">W</span>
@@ -806,7 +814,7 @@
 </div>
 
 <input type="file" id="fileInput" accept="audio/*" multiple style="display:none">
-<input type="file" id="loadInput" accept=".json,application/json" style="display:none">
+<input type="file" id="loadInput" accept=".json,.8bfrproject,application/json" style="display:none">
 <script>
 "use strict";
 /* ============================== STATE ============================== */
@@ -2870,6 +2878,55 @@ document.getElementById("btnSave").addEventListener("click", function () {
     .then(function () { refreshProjectList(); setStatus("Saved \"" + name + "\" in this browser, audio included."); })
     .catch(function () { setStatus("Save failed - the browser may be out of storage space."); });
 });
+/* ============================== PROJECT FILE EXPORT / IMPORT ============================== */
+function blobToB64(blob) {
+  return blob.arrayBuffer().then(function (ab) {
+    var bytes = new Uint8Array(ab), bin = "", CH = 32768;
+    for (var i = 0; i < bytes.length; i += CH) { bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH)); }
+    return btoa(bin);
+  });
+}
+function b64ToBlob(b64, type) {
+  var bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: type || "" });
+}
+document.getElementById("btnExportProject").addEventListener("click", function () {
+  var name = project.name || "Untitled Song";
+  setStatus("Packing project file...");
+  var out = { app: "8bfr-studio", kind: "project", version: 1, name: name, savedAt: Date.now(), project: JSON.parse(JSON.stringify(project)), blobs: {} };
+  var jobs = Object.keys(buffers).map(function (bid) {
+    var entry = buffers[bid];
+    var blob = entry.blob || (entry.buffer ? bufferToWavBlob(entry.buffer) : null);
+    if (!blob) return Promise.resolve();
+    return blobToB64(blob).then(function (b64) { out.blobs[bid] = { name: entry.name, type: blob.type || "audio/wav", b64: b64 }; });
+  });
+  Promise.all(jobs).then(function () {
+    var fileBlob = new Blob([JSON.stringify(out)], { type: "application/json" });
+    downloadBlob(fileBlob, name.replace(/[^\w\- ]+/g, "") + ".8bfrproject.json");
+    setStatus("Project file downloaded - keep it in Drive or anywhere safe. It holds the whole project, audio included.");
+  }).catch(function () { setStatus("Project export failed."); });
+});
+document.getElementById("btnImportProject").addEventListener("click", function () { document.getElementById("loadInput").click(); });
+document.getElementById("loadInput").addEventListener("change", function () {
+  var file = this.files && this.files[0];
+  this.value = "";
+  if (!file) return;
+  setStatus("Reading project file...");
+  file.text().then(function (txt) {
+    var data;
+    try { data = JSON.parse(txt); } catch (e) { setStatus("That file is not an 8BFR project file."); return; }
+    if (!data || data.kind !== "project" || !data.project) { setStatus("That file is not an 8BFR project file."); return; }
+    var blobMap = {};
+    Object.keys(data.blobs || {}).forEach(function (bid) { var it = data.blobs[bid]; blobMap[bid] = { blob: b64ToBlob(it.b64, it.type), name: it.name }; });
+    var name = data.name || "Imported Project";
+    dbPut({ name: name, project: data.project, blobs: blobMap, savedAt: Date.now() }).then(function () {
+      refreshProjectList();
+      openRecordByName(name);
+    }).catch(function () { setStatus("Project import failed - storage may be full."); });
+  }).catch(function () { setStatus("Could not read that file."); });
+});
+
 document.getElementById("btnLoad").addEventListener("click", function () {
   var name = document.getElementById("projectList").value;
   if (!name) { setStatus("Pick a saved project from the list first, then tap OPEN."); return; }
