@@ -1,6 +1,6 @@
 // 8BFR service worker - makes 8bfr.com installable as an app and keeps
 // the shell available offline. Bump CACHE_VERSION when this file changes.
-var CACHE_VERSION = '8bfr-pwa-v1';
+var CACHE_VERSION = '8bfr-pwa-v2';
 var CORE = [
   '/landing.html',
   '/manifest.json',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', function (event) {
   // Pages: network first, fall back to cache, then to the landing page.
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req).then(function (res) {
+      fetch(req, { cache: 'no-store' }).then(function (res) {
         var copy = res.clone();
         caches.open(CACHE_VERSION).then(function (cache) { cache.put(req, copy); });
         return res;
