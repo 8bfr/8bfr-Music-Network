@@ -345,7 +345,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2026-12-31 R17";
+  var BUILD = "2026-12-31 R18";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -373,7 +373,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R17</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R18</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -585,11 +585,15 @@
     <div class="setRow"><label>Both</label><button id="btnSuppressAll" class="grow" title="Turns Beat Block and Noise Block on or off together">SUPPRESS ALL</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Suppress All flips both blocks together - one tap when the beat is playing out loud AND the house is noisy.</div>
     <div class="setRow"><label>Help</label><a href="studio-help.html" class="grow" style="display:block; text-align:center; background:#2c2c2e; color:#fff; border:1px solid #3a3a3c; border-radius:10px; padding:10px; text-decoration:none; font-weight:bold;">STUDIO HELP - HOW EVERYTHING WORKS</a></div>
+    <h2 style="margin-top:20px;">Session Recovery</h2>
+    <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">If a session ever looks lost, look here first. This lists everything the studio has saved on this phone - your named projects plus the automatic session copies - and how many recordings each one holds. Tap OPEN on one to load it, then save it with a name so it stays for good.</div>
+    <div class="setRow"><label>Recovery</label><button id="btnScanRecovery" class="grow">SCAN SAVED SESSIONS</button></div>
+    <div id="recoveryList" style="margin-top:10px;"></div>
     <div class="setRow"><label>Export</label><button id="btnExportMix2" class="grow">EXPORT FULL SONG (ONE FILE)</button></div>
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R17</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R18</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -2887,6 +2891,83 @@ document.getElementById("btnLoad").addEventListener("click", function () {
       setStatus("Opened \"" + name + "\".");
     });
   }).catch(function () { setStatus("Open failed."); });
+});
+
+/* ============================== SESSION RECOVERY ============================== */
+function dbAllKeysRaw() {
+  return openDb().then(function (db) {
+    return new Promise(function (resolve) {
+      var req = db.transaction("projects", "readonly").objectStore("projects").getAllKeys();
+      req.onsuccess = function () { resolve(req.result || []); };
+      req.onerror = function () { resolve([]); };
+    });
+  }).catch(function () { return []; });
+}
+function openRecordByName(name) {
+  sessionEpoch++;
+  setStatus("Opening a saved copy...");
+  dbGet(name).then(function (rec) {
+    if (!rec) { setStatus("That copy could not be found."); return; }
+    ensureCtx();
+    stopPlayback();
+    var jobs = Object.keys(rec.blobs || {}).map(function (bid) {
+      var item = rec.blobs[bid];
+      return item.blob.arrayBuffer().then(function (ab) { return AC.decodeAudioData(ab); }).then(function (buf) {
+        buffers[bid] = { buffer: buf, name: item.name, blob: item.blob, peaks: computePeaks(buf) };
+      }).catch(function () {});
+    });
+    Promise.all(jobs).then(function () {
+      pushUndo();
+      project = rec.project;
+      playPos = 0; selClipId = null; selTrackId = project.tracks.length ? project.tracks[0].id : null;
+      rebuildAllChains();
+      renderAll();
+      showView("viewStudio");
+      setStatus("Opened a saved copy. Save it with a name from the cloud button so it stays for good.");
+    });
+  }).catch(function () { setStatus("Open failed."); });
+}
+document.getElementById("btnScanRecovery").addEventListener("click", function () {
+  var list = document.getElementById("recoveryList");
+  list.innerHTML = '<div style="color:#98989f; font-size:13px;">Scanning...</div>';
+  dbAllKeysRaw().then(function (keys) {
+    var chain = Promise.resolve(), rows = [];
+    keys.forEach(function (k) {
+      chain = chain.then(function () {
+        return dbGet(k).then(function (rec) {
+          if (!rec || !rec.project) return;
+          var clips = 0;
+          (rec.project.tracks || []).forEach(function (t) { clips += (t.clips || []).length; });
+          var bytes = 0;
+          Object.keys(rec.blobs || {}).forEach(function (bid) { var b = rec.blobs[bid].blob; if (b && b.size) bytes += b.size; });
+          rows.push({ name: k, clips: clips, mb: (bytes / 1048576).toFixed(1), when: rec.savedAt ? new Date(rec.savedAt).toLocaleString() : "unknown time" });
+        }).catch(function () {});
+      });
+    });
+    return chain.then(function () {
+      list.innerHTML = "";
+      if (!rows.length) { list.innerHTML = '<div style="color:#98989f; font-size:13px;">Nothing saved on this phone yet.</div>'; return; }
+      rows.sort(function (a, b) { return b.clips - a.clips; });
+      rows.forEach(function (r) {
+        var row = document.createElement("div");
+        row.style.cssText = "background:#1c1c1e; border:1px solid #3a3a3c; border-radius:10px; padding:10px; margin-bottom:8px;";
+        var label = r.name;
+        if (r.name === "__autosave__") label = "Last session (auto)";
+        else if (r.name === "__autosave___prev") label = "Session backup 1 (auto)";
+        else if (r.name === "__autosave___prev2") label = "Session backup 2 (auto)";
+        row.innerHTML = '<div style="font-weight:bold; color:#fff;"></div><div style="font-size:12px; color:#98989f; margin:2px 0 8px;"></div>';
+        row.children[0].textContent = label;
+        row.children[1].textContent = r.clips + " recording(s) - " + r.mb + " MB - saved " + r.when;
+        var btn = document.createElement("button");
+        btn.textContent = "OPEN";
+        btn.className = "grow";
+        btn.style.width = "100%";
+        btn.addEventListener("click", function () { openRecordByName(r.name); });
+        row.appendChild(btn);
+        list.appendChild(row);
+      });
+    });
+  });
 });
 
 /* ============================== KEYS + INIT ============================== */
