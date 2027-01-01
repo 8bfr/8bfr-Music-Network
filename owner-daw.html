@@ -121,7 +121,7 @@
   #loopRegion .lpStop { position: absolute; top: -3px; width: 11px; height: 34px; background: #ff453a; border: 1.5px solid #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,0.6); pointer-events: none; z-index: 2; }
   .fmtBtn.active { background: #f5c542 !important; color: #000 !important; border-color: #f5c542 !important; }
   .orgBtn { min-height: 44px; padding: 10px 12px; font-size: 14px; }
-  .orgChip { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; border: 1px solid rgba(255,255,255,0.35); }
+  .orgChip { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 8px; vertical-align: -2px; border: 1px solid rgba(255,255,255,0.35); cursor: pointer; }
   .orgCloudTag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #7ee2c0; border: 1px solid #12b886; border-radius: 4px; padding: 2px 5px; margin-left: 8px; vertical-align: 2px; }
   .orgRow { border: 1px solid #2c2c30; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .orgBtnRow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -332,7 +332,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2027-01-01 R29";
+  var BUILD = "2027-01-01 R30";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -369,7 +369,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R29</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R30</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -590,7 +590,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R29</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R30</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -770,6 +770,19 @@
     <button class="sheetItem" id="btnCloudPickerClose">
       <span class="dot" style="background:#3a3a3c;">X</span>
       <span><span class="st">Close</span></span>
+    </button>
+  </div>
+</div>
+
+<!-- ================= MOVE PROJECT PICKER ================= -->
+<div class="sheetWrap" id="sheetOrgMove" style="z-index:85;">
+  <div class="sheet">
+    <h3 id="orgMoveTitle">Move project</h3>
+    <div style="font-size:12px; color:#98989f; line-height:1.5; margin-bottom:10px;">Tap where this project belongs. A folder name by itself files it right in that folder - a folder / section name files it inside that section.</div>
+    <div id="orgMoveList"></div>
+    <button class="sheetItem" id="orgMoveCancel">
+      <span class="dot" style="background:#3a3a3c;">X</span>
+      <span><span class="st">Cancel</span></span>
     </button>
   </div>
 </div>
@@ -2861,7 +2874,7 @@ function refreshProjectList() {
     renderOrganizer(names);
   });
 }
-/* ============================== PROJECT ORGANIZER (R29) ==============================
+/* ============================== PROJECT ORGANIZER (R30) ==============================
    Folders > Sections > Projects for the Saved Projects list, so a
    long list never turns into a BandLab-style pile. Organization lives in
    localStorage (key dawOrgMetaV1), separate from the projects themselves:
@@ -2875,7 +2888,12 @@ function refreshProjectList() {
    in place of the old plain recent-projects list - same dawOrgMetaV1
    meta, same data, so both views always match. A project seen for the
    first time goes to the TOP of its group (new saves start in Unsorted),
-   so Unsorted reads newest first, like the recent list did. */
+   so Unsorted reads newest first, like the recent list did.
+   R30: MOVE opens a tappable in-page picker (sheetOrgMove) instead of a
+   numbered prompt, and a project can be filed directly in a folder
+   (folderId set, sectionId null) - the folder block renders those direct
+   projects before its sections. The color chip is a round dot now, and
+   tapping it opens the color swatches, same as the COLOR button. */
 var ORG_META_KEY = "dawOrgMetaV1";
 var ORG_COLORS = ["#f5c542", "#e03131", "#1971c2", "#2f9e44", "#e8590c", "#7b61ff", "#12b886", "#e64980", "#4dabf7", "#a9e34b", "#f783ac", "#868e96"];
 var orgColorTarget = null; /* { kind: "folder"|"section"|"project", id: idOrName } */
@@ -2955,7 +2973,7 @@ function orgSyncMeta(m, localNames, cloudKeys) {
     var e = m.projects[n];
     if (e.sectionId && !orgSectionById(m, e.sectionId)) e.sectionId = null;
     if (e.sectionId) e.folderId = orgSectionById(m, e.sectionId).folderId;
-    else e.folderId = null;
+    else if (e.folderId && !orgFolderById(m, e.folderId)) e.folderId = null;
   });
   m.folders.sort(orgByOrder);
   m.folders.forEach(function (f, i) { f.order = i; });
@@ -2985,10 +3003,12 @@ function orgProjectsIn(m, names, folderId, sectionId) {
     return (e.folderId || null) === folderId && (e.sectionId || null) === sectionId;
   }).sort(function (a, b) { return (m.projects[a].order || 0) - (m.projects[b].order || 0) || (a < b ? -1 : 1); });
 }
-function orgChip(color) {
+function orgChip(color, kind, id) {
   var c = document.createElement("span");
   c.className = "orgChip";
   c.style.background = color || "transparent";
+  c.title = "Tap to pick a color";
+  if (kind) c.addEventListener("click", function () { orgToggleColor(kind, id); });
   return c;
 }
 function orgBtn(text, fn) {
@@ -3021,7 +3041,7 @@ function orgProjectRow(m, key, showPath, withArrows) {
   var row = document.createElement("div");
   row.className = "orgRow";
   var head = document.createElement("div");
-  head.appendChild(orgChip(e.color));
+  head.appendChild(orgChip(e.color, "project", key));
   var lab = document.createElement("span");
   lab.style.cssText = "font-size:15px; font-weight:600;";
   lab.textContent = orgLabelOf(e, name);
@@ -3068,7 +3088,7 @@ function orgSectionBlock(m, names, s) {
   head.className = "orgRow";
   head.style.marginLeft = "14px";
   var line = document.createElement("div");
-  line.appendChild(orgChip(s.color));
+  line.appendChild(orgChip(s.color, "section", s.id));
   var lab = document.createElement("span");
   lab.className = "orgSection";
   lab.textContent = s.label || "Section";
@@ -3106,7 +3126,7 @@ function orgFolderBlock(m, names, f) {
   head.className = "orgRow";
   head.style.background = "#17171a";
   var line = document.createElement("div");
-  line.appendChild(orgChip(f.color));
+  line.appendChild(orgChip(f.color, "folder", f.id));
   var lab = document.createElement("span");
   lab.className = "orgFolder";
   lab.textContent = f.label || "Folder";
@@ -3125,12 +3145,18 @@ function orgFolderBlock(m, names, f) {
   head.appendChild(btns);
   orgMaybeSwatches(head, "folder", f.id);
   wrap.appendChild(head);
+  var direct = orgProjectsIn(m, names, f.id, null);
+  direct.forEach(function (n) {
+    var r = orgProjectRow(m, n, "", true);
+    r.style.marginLeft = "14px";
+    wrap.appendChild(r);
+  });
   var secs = m.sections.filter(function (s) { return s.folderId === f.id; }).sort(orgByOrder);
   secs.forEach(function (s) { wrap.appendChild(orgSectionBlock(m, names, s)); });
-  if (!secs.length) {
+  if (!secs.length && !direct.length) {
     var none = document.createElement("div");
     none.style.cssText = "font-size:12px; color:#98989f; margin:0 0 10px 14px;";
-    none.textContent = "No sections yet. Tap + SECTION to add one, then MOVE projects into it.";
+    none.textContent = "Nothing here yet. Tap MOVE on a project to file it in this folder, or tap + SECTION to add a section first.";
     wrap.appendChild(none);
   }
   return wrap;
@@ -3332,32 +3358,73 @@ function orgMoveProjectInList(key, dir) {
     renderOrganizer(localNames);
   });
 }
+var orgMoveKey = null;
 function orgMoveProject(key) {
+  orgMoveKey = key;
+  dbAllNames().then(function (localNames) {
+    var cloudKeys = orgCloudState === "ok" ? orgCloudKeys() : null;
+    var m = orgSyncMeta(orgLoadMeta(), localNames, cloudKeys);
+    orgSaveMeta(m);
+    var dispName = orgIsCloudKey(key) ? orgCloudPid(key) : key;
+    var e = m.projects[key];
+    var title = document.getElementById("orgMoveTitle");
+    if (title) title.textContent = "Move \"" + (e ? orgLabelOf(e, dispName) : dispName) + "\" to:";
+    var list = document.getElementById("orgMoveList");
+    if (!list) return;
+    list.innerHTML = "";
+    list.appendChild(orgMoveRow("Unsorted", "Not in any folder", null, null, ""));
+    m.folders.slice().sort(orgByOrder).forEach(function (f) {
+      list.appendChild(orgMoveRow(f.label || "Folder", "Files right in this folder", f.id, null, f.color || ""));
+      m.sections.filter(function (s) { return s.folderId === f.id; }).sort(orgByOrder).forEach(function (s) {
+        list.appendChild(orgMoveRow((f.label || "Folder") + " / " + (s.label || "Section"), "A section inside this folder", f.id, s.id, s.color || ""));
+      });
+    });
+    openSheet("sheetOrgMove");
+  });
+}
+function orgMoveRow(label, sub, folderId, sectionId, color) {
+  var b = document.createElement("button");
+  b.className = "sheetItem";
+  if (sectionId) b.style.paddingLeft = "30px";
+  var dot = document.createElement("span");
+  dot.className = "dot";
+  dot.style.background = color || "#3a3a3c";
+  dot.textContent = sectionId ? "S" : (folderId ? "F" : "U");
+  b.appendChild(dot);
+  var tx = document.createElement("span");
+  var st = document.createElement("span");
+  st.className = "st";
+  st.textContent = label;
+  tx.appendChild(st);
+  if (sub) {
+    tx.appendChild(document.createElement("br"));
+    var ss = document.createElement("span");
+    ss.className = "ss";
+    ss.textContent = sub;
+    tx.appendChild(ss);
+  }
+  b.appendChild(tx);
+  b.addEventListener("click", function () { orgApplyMove(folderId, sectionId, label); });
+  return b;
+}
+function orgApplyMove(folderId, sectionId, destLabel) {
+  var key = orgMoveKey;
+  orgMoveKey = null;
+  closeSheet("sheetOrgMove");
+  if (!key) return;
   dbAllNames().then(function (localNames) {
     var cloudKeys = orgCloudState === "ok" ? orgCloudKeys() : null;
     var m = orgSyncMeta(orgLoadMeta(), localNames, cloudKeys);
     var names = orgKnownKeys(m, localNames);
-    var dispName = orgIsCloudKey(key) ? orgCloudPid(key) : key;
-    var dests = [{ folderId: null, sectionId: null, label: "Unsorted" }];
-    m.folders.slice().sort(orgByOrder).forEach(function (f) {
-      m.sections.filter(function (s) { return s.folderId === f.id; }).sort(orgByOrder).forEach(function (s) {
-        dests.push({ folderId: f.id, sectionId: s.id, label: (f.label || "Folder") + " / " + (s.label || "Section") });
-      });
-    });
-    if (dests.length === 1) { setStatus("Make a folder and a section first, then MOVE can put this project in it."); return; }
-    var txt = "Move \"" + dispName + "\" to:\n" + dests.map(function (d, i) { return (i + 1) + " - " + d.label; }).join("\n") + "\n\nType the number:";
-    var v = prompt(txt, "1");
-    if (v === null) return;
-    var idx = parseInt(v, 10) - 1;
-    if (!(idx >= 0 && idx < dests.length)) { setStatus("That number was not on the list - nothing moved."); return; }
     var e = m.projects[key]; if (!e) return;
-    e.folderId = dests[idx].folderId;
-    e.sectionId = dests[idx].sectionId;
-    var sibs = orgProjectsIn(m, names, e.folderId, e.sectionId).filter(function (n) { return n !== key; });
+    e.folderId = folderId;
+    e.sectionId = sectionId;
+    var sibs = orgProjectsIn(m, names, folderId, sectionId).filter(function (n) { return n !== key; });
     e.order = sibs.length ? (m.projects[sibs[sibs.length - 1]].order + 1) : 0;
     orgSaveMeta(m);
     renderOrganizer(localNames);
-    setStatus("Moved \"" + dispName + "\" to " + dests[idx].label + ".");
+    var dispName = orgIsCloudKey(key) ? orgCloudPid(key) : key;
+    setStatus("Moved \"" + orgLabelOf(e, dispName) + "\" to " + destLabel + ".");
   });
 }
 function orgAddFolder() {
@@ -3367,7 +3434,7 @@ function orgAddFolder() {
   m.folders.push({ id: orgUid("f"), label: v.trim(), color: "", order: m.folders.length });
   orgSaveMeta(m);
   renderOrganizer();
-  setStatus("Folder \"" + v.trim() + "\" added. Add a section inside it, then MOVE projects in.");
+  setStatus("Folder \"" + v.trim() + "\" added. Tap MOVE on a project to file it in this folder.");
 }
 function orgAddSection(folderId) {
   var v = prompt("Section label (example: Outlaw Country):", "");
@@ -3414,6 +3481,8 @@ function orgDeleteSection(id) {
   if (sh) sh.addEventListener("input", function () { renderOrganizer(); });
   var bh = document.getElementById("orgAddFolderHome");
   if (bh) bh.addEventListener("click", function () { orgAddFolder(); });
+  var mc = document.getElementById("orgMoveCancel");
+  if (mc) mc.addEventListener("click", function () { orgMoveKey = null; closeSheet("sheetOrgMove"); });
 })();
 
 /* ============================== AUTOSAVE ============================== */
