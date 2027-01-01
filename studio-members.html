@@ -122,6 +122,7 @@
   .fmtBtn.active { background: #f5c542 !important; color: #000 !important; border-color: #f5c542 !important; }
   .orgBtn { min-height: 44px; padding: 10px 12px; font-size: 14px; }
   .orgChip { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 8px; vertical-align: -2px; border: 1px solid rgba(255,255,255,0.35); cursor: pointer; }
+  .orgTab { position: absolute; right: -8px; top: 50%; transform: translateY(-50%); padding: 7px 12px; border-radius: 10px; font-size: 14px; font-weight: 700; color: #000; border: 1px solid rgba(0,0,0,0.45); box-shadow: 0 2px 8px rgba(0,0,0,0.5); max-width: 62%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .orgCloudTag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #7ee2c0; border: 1px solid #12b886; border-radius: 4px; padding: 2px 5px; margin-left: 8px; vertical-align: 2px; }
   .orgRow { border: 1px solid #2c2c30; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .orgBtnRow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -354,7 +355,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2027-01-01 R30";
+  var BUILD = "2027-01-01 R31";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -391,7 +392,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R30</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R31</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -611,7 +612,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R30</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R31</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -2875,7 +2876,7 @@ function refreshProjectList() {
     renderOrganizer(names);
   });
 }
-/* ============================== PROJECT ORGANIZER (R30) ==============================
+/* ============================== PROJECT ORGANIZER (R31) ==============================
    Folders > Sections > Projects for the Saved Projects list, so a
    long list never turns into a BandLab-style pile. Organization lives in
    localStorage (key dawOrgMetaV1), separate from the projects themselves:
@@ -2894,7 +2895,15 @@ function refreshProjectList() {
    numbered prompt, and a project can be filed directly in a folder
    (folderId set, sectionId null) - the folder block renders those direct
    projects before its sections. The color chip is a round dot now, and
-   tapping it opens the color swatches, same as the COLOR button. */
+   tapping it opens the color swatches, same as the COLOR button.
+   R31: folders, sections and the Unsorted block collapse into slim
+   filing-drawer bars - tap the header line to collapse or expand. A
+   collapsed bar hides its buttons and contents and pops the label out
+   on a tab at the right edge (carrying the item color), with small
+   UP/DOWN arrows on the bar so drawers can be reordered while
+   collapsed. Collapse state persists in the meta (folder/section
+   collapsed flags, ui.unsortedCollapsed) and defaults to expanded;
+   search results stay flat and expanded so matches are visible. */
 var ORG_META_KEY = "dawOrgMetaV1";
 var ORG_COLORS = ["#f5c542", "#e03131", "#1971c2", "#2f9e44", "#e8590c", "#7b61ff", "#12b886", "#e64980", "#4dabf7", "#a9e34b", "#f783ac", "#868e96"];
 var orgColorTarget = null; /* { kind: "folder"|"section"|"project", id: idOrName } */
@@ -2906,6 +2915,7 @@ function orgLoadMeta() {
   if (!Array.isArray(m.folders)) m.folders = [];
   if (!Array.isArray(m.sections)) m.sections = [];
   if (!m.projects || typeof m.projects !== "object") m.projects = {};
+  if (!m.ui || typeof m.ui !== "object") m.ui = {};
   return m;
 }
 function orgSaveMeta(m) { try { localStorage.setItem(ORG_META_KEY, JSON.stringify(m)); } catch (e) {} }
@@ -3009,8 +3019,45 @@ function orgChip(color, kind, id) {
   c.className = "orgChip";
   c.style.background = color || "transparent";
   c.title = "Tap to pick a color";
-  if (kind) c.addEventListener("click", function () { orgToggleColor(kind, id); });
+  if (kind) c.addEventListener("click", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); orgToggleColor(kind, id); });
   return c;
+}
+function orgArrow(collapsed) {
+  var a = document.createElement("span");
+  a.style.cssText = "display:inline-block; min-width:20px; font-weight:700; color:#98989f;";
+  a.textContent = collapsed ? ">" : "v";
+  return a;
+}
+function orgDrawerTab(label, color) {
+  var t = document.createElement("span");
+  t.className = "orgTab";
+  t.textContent = label;
+  t.style.background = color || "#3a3a3c";
+  if (!color) t.style.color = "#fff";
+  return t;
+}
+function orgMiniBtn(text, fn) {
+  var b = document.createElement("button");
+  b.className = "orgBtn";
+  b.style.cssText = "min-height:36px; padding:6px 10px; font-size:12px; margin-right:6px;";
+  b.textContent = text;
+  b.addEventListener("click", fn);
+  return b;
+}
+function orgToggleCollapse(kind, id) {
+  var m = orgLoadMeta();
+  var it = kind === "folder" ? orgFolderById(m, id) : orgSectionById(m, id);
+  if (!it) return;
+  it.collapsed = !it.collapsed;
+  orgSaveMeta(m);
+  renderOrganizer();
+}
+function orgToggleUnsorted() {
+  var m = orgLoadMeta();
+  if (!m.ui || typeof m.ui !== "object") m.ui = {};
+  m.ui.unsortedCollapsed = !m.ui.unsortedCollapsed;
+  orgSaveMeta(m);
+  renderOrganizer();
 }
 function orgBtn(text, fn) {
   var b = document.createElement("button");
@@ -3085,16 +3132,34 @@ function orgProjectRow(m, key, showPath, withArrows) {
 }
 function orgSectionBlock(m, names, s) {
   var wrap = document.createElement("div");
+  var collapsed = !!s.collapsed;
   var head = document.createElement("div");
   head.className = "orgRow";
   head.style.marginLeft = "14px";
+  if (collapsed) head.style.position = "relative";
   var line = document.createElement("div");
-  line.appendChild(orgChip(s.color, "section", s.id));
-  var lab = document.createElement("span");
-  lab.className = "orgSection";
-  lab.textContent = s.label || "Section";
-  line.appendChild(lab);
+  line.style.cursor = "pointer";
+  line.appendChild(orgArrow(collapsed));
+  if (!collapsed) {
+    line.appendChild(orgChip(s.color, "section", s.id));
+    var lab = document.createElement("span");
+    lab.className = "orgSection";
+    lab.textContent = s.label || "Section";
+    line.appendChild(lab);
+  } else {
+    line.appendChild(orgMiniBtn("UP", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); orgSwapSection(s.id, -1); }));
+    line.appendChild(orgMiniBtn("DOWN", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); orgSwapSection(s.id, 1); }));
+  }
+  line.addEventListener("click", function () { orgToggleCollapse("section", s.id); });
   head.appendChild(line);
+  if (collapsed) {
+    var tab = orgDrawerTab(s.label || "Section", s.color);
+    tab.style.cursor = "pointer";
+    tab.addEventListener("click", function () { orgToggleCollapse("section", s.id); });
+    head.appendChild(tab);
+    wrap.appendChild(head);
+    return wrap;
+  }
   var btns = document.createElement("div");
   btns.className = "orgBtnRow";
   btns.appendChild(orgBtn("UP", function () { orgSwapSection(s.id, -1); }));
@@ -3123,16 +3188,34 @@ function orgSectionBlock(m, names, s) {
 }
 function orgFolderBlock(m, names, f) {
   var wrap = document.createElement("div");
+  var collapsed = !!f.collapsed;
   var head = document.createElement("div");
   head.className = "orgRow";
   head.style.background = "#17171a";
+  if (collapsed) head.style.position = "relative";
   var line = document.createElement("div");
-  line.appendChild(orgChip(f.color, "folder", f.id));
-  var lab = document.createElement("span");
-  lab.className = "orgFolder";
-  lab.textContent = f.label || "Folder";
-  line.appendChild(lab);
+  line.style.cursor = "pointer";
+  line.appendChild(orgArrow(collapsed));
+  if (!collapsed) {
+    line.appendChild(orgChip(f.color, "folder", f.id));
+    var lab = document.createElement("span");
+    lab.className = "orgFolder";
+    lab.textContent = f.label || "Folder";
+    line.appendChild(lab);
+  } else {
+    line.appendChild(orgMiniBtn("UP", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); orgSwapFolder(f.id, -1); }));
+    line.appendChild(orgMiniBtn("DOWN", function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); orgSwapFolder(f.id, 1); }));
+  }
+  line.addEventListener("click", function () { orgToggleCollapse("folder", f.id); });
   head.appendChild(line);
+  if (collapsed) {
+    var tab = orgDrawerTab(f.label || "Folder", f.color);
+    tab.style.cursor = "pointer";
+    tab.addEventListener("click", function () { orgToggleCollapse("folder", f.id); });
+    head.appendChild(tab);
+    wrap.appendChild(head);
+    return wrap;
+  }
   var btns = document.createElement("div");
   btns.className = "orgBtnRow";
   btns.appendChild(orgBtn("UP", function () { orgSwapFolder(f.id, -1); }));
@@ -3203,23 +3286,34 @@ function orgPaintTarget(box, searchEl, m, names) {
   m.folders.forEach(function (f) { box.appendChild(orgFolderBlock(m, names, f)); });
   var unsorted = orgProjectsIn(m, names, null, null);
   if (unsorted.length) {
+    var unsCollapsed = !!(m.ui && m.ui.unsortedCollapsed);
     var h = document.createElement("div");
     h.className = "orgRow";
     h.style.background = "#17171a";
-    var t = document.createElement("span");
-    t.className = "orgFolder";
-    t.textContent = "Unsorted";
-    h.appendChild(t);
-    var d = document.createElement("div");
-    d.style.cssText = "font-size:12px; color:#98989f; margin-top:3px;";
-    d.textContent = "Projects not in a folder yet, newest first.";
-    h.appendChild(d);
+    h.style.cursor = "pointer";
+    if (unsCollapsed) h.style.position = "relative";
+    h.appendChild(orgArrow(unsCollapsed));
+    if (!unsCollapsed) {
+      var t = document.createElement("span");
+      t.className = "orgFolder";
+      t.textContent = "Unsorted";
+      h.appendChild(t);
+      var d = document.createElement("div");
+      d.style.cssText = "font-size:12px; color:#98989f; margin-top:3px;";
+      d.textContent = "Projects not in a folder yet, newest first.";
+      h.appendChild(d);
+    } else {
+      h.appendChild(orgDrawerTab("Unsorted", ""));
+    }
+    h.addEventListener("click", function () { orgToggleUnsorted(); });
     box.appendChild(h);
-    unsorted.forEach(function (n) {
-      var r = orgProjectRow(m, n, "", true);
-      r.style.marginLeft = "14px";
-      box.appendChild(r);
-    });
+    if (!unsCollapsed) {
+      unsorted.forEach(function (n) {
+        var r = orgProjectRow(m, n, "", true);
+        r.style.marginLeft = "14px";
+        box.appendChild(r);
+      });
+    }
   }
   orgCloudNote(box);
 }
