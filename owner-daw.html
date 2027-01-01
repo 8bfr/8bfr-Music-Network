@@ -122,6 +122,7 @@
   .fmtBtn.active { background: #f5c542 !important; color: #000 !important; border-color: #f5c542 !important; }
   .orgBtn { min-height: 44px; padding: 10px 12px; font-size: 14px; }
   .orgChip { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; border: 1px solid rgba(255,255,255,0.35); }
+  .orgCloudTag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #7ee2c0; border: 1px solid #12b886; border-radius: 4px; padding: 2px 5px; margin-left: 8px; vertical-align: 2px; }
   .orgRow { border: 1px solid #2c2c30; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
   .orgBtnRow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .orgFolder { font-size: 17px; font-weight: 700; }
@@ -331,7 +332,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2027-01-01 R26";
+  var BUILD = "2027-01-01 R27";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -363,7 +364,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R26</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R27</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -584,7 +585,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R26</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R27</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -720,7 +721,7 @@
     <button id="btnLoad" style="display:none">OPEN</button>
     <div id="orgPanel" style="margin-top:16px; border-top:1px solid #2c2c30; padding-top:12px;">
       <div style="font-size:15px; font-weight:600; margin-bottom:4px;">Saved Projects</div>
-      <div style="font-size:12px; color:#98989f; line-height:1.5; margin-bottom:10px;">Organize your projects in folders and sections so they are easy to find. Give each folder, section and project a label and a color - the label is just for finding things, it never changes the real file name. Tap OPEN to load a project.</div>
+      <div style="font-size:12px; color:#98989f; line-height:1.5; margin-bottom:10px;">Organize your projects in folders and sections so they are easy to find. Give each folder, section and project a label and a color - the label is just for finding things, it never changes the real file name. Tap OPEN to load a project. Projects saved on 8bfr.com show here too, with a CLOUD tag, in the same folders - organizing is always free, on every plan.</div>
       <input type="text" id="orgSearch" placeholder="Search name, label, folder or section" style="width:100%; box-sizing:border-box; margin-bottom:10px;">
       <div id="orgList"></div>
       <button class="orgBtn" id="orgAddFolder">+ ADD FOLDER</button>
@@ -2845,11 +2846,14 @@ function refreshProjectList() {
     renderOrganizer(names);
   });
 }
-/* ============================== PROJECT ORGANIZER (R26) ==============================
-   Folders > Sections > Projects for the local Saved Projects list, so a
+/* ============================== PROJECT ORGANIZER (R27) ==============================
+   Folders > Sections > Projects for the Saved Projects list, so a
    long list never turns into a BandLab-style pile. Organization lives in
    localStorage (key dawOrgMetaV1), separate from the projects themselves:
-   a label, color or folder NEVER changes a project's real IndexedDB name.
+   a label, color or folder NEVER changes a project's real name.
+   R27: cloud projects live in the same folders, keyed "cloud:<projectId>".
+   Organizing is FREE for every plan and is never gated - the plan limit
+   only counts how many projects are stored in the 8BFR cloud.
    Projects with no folder/section yet show under "Unsorted". Autosave
    records are never listed here (dbAllNames already filters them out). */
 var ORG_META_KEY = "dawOrgMetaV1";
@@ -2872,14 +2876,59 @@ function orgFolderById(m, id) { for (var i = 0; i < m.folders.length; i++) if (m
 function orgSectionById(m, id) { for (var i = 0; i < m.sections.length; i++) if (m.sections[i].id === id) return m.sections[i]; return null; }
 function orgLabelOf(entry, name) { return (entry && entry.label) ? entry.label : name; }
 
+/* R27: cloud projects in the same organizer. The meta key "cloud:<projectId>"
+   can never collide with a local project name. Organizing (folders, sections,
+   labels, colors, order, search) is FREE for every plan and is never gated -
+   the plan limit only counts how many projects are stored in the 8BFR cloud,
+   and it only speaks up at cloud-save time. */
+var orgCloudState = "idle"; /* idle | loading | ok | signin | error */
+var orgCloudList = [];      /* [{ projectId, size, savedAt }] when state is ok */
+function orgIsCloudKey(k) { return typeof k === "string" && k.indexOf("cloud:") === 0; }
+function orgCloudPid(key) { return key.slice(6); }
+function orgCloudKeys() { return orgCloudList.map(function (p) { return "cloud:" + p.projectId; }); }
+function orgCloudInfo(key) {
+  var pid = orgCloudPid(key);
+  for (var i = 0; i < orgCloudList.length; i++) if (orgCloudList[i].projectId === pid) return orgCloudList[i];
+  return null;
+}
+function orgKnownKeys(m, localNames) {
+  var keys = localNames.slice();
+  if (orgCloudState === "ok") return keys.concat(orgCloudKeys());
+  Object.keys(m.projects).forEach(function (k) { if (orgIsCloudKey(k)) keys.push(k); });
+  return keys;
+}
+function orgFetchCloud() {
+  if (orgCloudState === "loading") return;
+  var h = (typeof cloudHeaders === "function") ? cloudHeaders() : null;
+  if (!h) { orgCloudState = "signin"; orgCloudList = []; renderOrganizer(); return; }
+  orgCloudState = "loading";
+  fetch(CLOUD_API + "/api/studio-cloud-info", { headers: h })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || d.error) { orgCloudState = "error"; orgCloudList = []; }
+      else { orgCloudState = "ok"; orgCloudList = d.projects || []; }
+      renderOrganizer();
+    })
+    .catch(function () { orgCloudState = "error"; orgCloudList = []; renderOrganizer(); });
+}
+function orgOnCloudChanged() {
+  if (orgCloudState === "ok" || orgCloudState === "loading") orgCloudState = "idle";
+  renderOrganizer();
+}
+
 /* Make the meta match the real project list: drop sections whose folder is
    gone, drop meta for deleted projects, add new projects to Unsorted, fix
    broken folder/section links, and renumber orders inside each group. */
-function orgSyncMeta(m, names) {
+function orgSyncMeta(m, localNames, cloudKeys) {
   m.sections = m.sections.filter(function (s) { return !!orgFolderById(m, s.folderId); });
+  var names = localNames.slice();
   var keep = {};
-  names.forEach(function (n) { keep[n] = true; });
-  Object.keys(m.projects).forEach(function (n) { if (!keep[n]) delete m.projects[n]; });
+  localNames.forEach(function (n) { keep[n] = true; });
+  if (cloudKeys) cloudKeys.forEach(function (k) { keep[k] = true; names.push(k); });
+  Object.keys(m.projects).forEach(function (n) {
+    if (orgIsCloudKey(n) && !cloudKeys) return; /* cloud list not loaded - keep its organizing as-is */
+    if (!keep[n]) delete m.projects[n];
+  });
   names.forEach(function (n) {
     if (!m.projects[n]) m.projects[n] = { folderId: null, sectionId: null, label: "", color: "", order: 0 };
     var e = m.projects[n];
@@ -2940,8 +2989,10 @@ function orgSwatchRow(kind, id) {
 function orgMaybeSwatches(parent, kind, id) {
   if (orgColorTarget && orgColorTarget.kind === kind && orgColorTarget.id === id) parent.appendChild(orgSwatchRow(kind, id));
 }
-function orgProjectRow(m, name, showPath, withArrows) {
-  var e = m.projects[name];
+function orgProjectRow(m, key, showPath, withArrows) {
+  var e = m.projects[key];
+  var isCloud = orgIsCloudKey(key);
+  var name = isCloud ? orgCloudPid(key) : key;
   var row = document.createElement("div");
   row.className = "orgRow";
   var head = document.createElement("div");
@@ -2950,28 +3001,40 @@ function orgProjectRow(m, name, showPath, withArrows) {
   lab.style.cssText = "font-size:15px; font-weight:600;";
   lab.textContent = orgLabelOf(e, name);
   head.appendChild(lab);
+  if (isCloud) {
+    var tag = document.createElement("span");
+    tag.className = "orgCloudTag";
+    tag.textContent = "CLOUD";
+    head.appendChild(tag);
+  }
   row.appendChild(head);
   var sub = document.createElement("div");
   sub.style.cssText = "font-size:12px; color:#98989f; margin-top:3px;";
-  sub.textContent = "File: " + name + (showPath ? "  -  " + showPath : "");
+  if (isCloud) {
+    var info = orgCloudInfo(key);
+    var metaTxt = info ? ((info.size / 1048576).toFixed(1) + " MB" + (info.savedAt ? " - " + fmtCloudDate(info.savedAt) : "")) : "";
+    sub.textContent = "Cloud file: " + name + (metaTxt ? "  -  " + metaTxt : "") + (showPath ? "  -  " + showPath : "");
+  } else {
+    sub.textContent = "File: " + name + (showPath ? "  -  " + showPath : "");
+  }
   row.appendChild(sub);
   var btns = document.createElement("div");
   btns.className = "orgBtnRow";
-  var open = orgBtn("OPEN", function () { orgOpenProject(name); });
+  var open = orgBtn("OPEN", function () { orgOpenProject(key); });
   open.style.cssText = "background:#f5c542; color:#000; font-weight:700;";
   btns.appendChild(open);
   if (withArrows) {
-    btns.appendChild(orgBtn("UP", function () { orgMoveProjectInList(name, -1); }));
-    btns.appendChild(orgBtn("DOWN", function () { orgMoveProjectInList(name, 1); }));
+    btns.appendChild(orgBtn("UP", function () { orgMoveProjectInList(key, -1); }));
+    btns.appendChild(orgBtn("DOWN", function () { orgMoveProjectInList(key, 1); }));
   }
-  btns.appendChild(orgBtn("LABEL", function () { orgEditLabel("project", name); }));
-  btns.appendChild(orgBtn("COLOR", function () { orgToggleColor("project", name); }));
-  btns.appendChild(orgBtn("MOVE", function () { orgMoveProject(name); }));
-  var del = orgBtn("DELETE", function () { orgDeleteProject(name); });
+  btns.appendChild(orgBtn("LABEL", function () { orgEditLabel("project", key); }));
+  btns.appendChild(orgBtn("COLOR", function () { orgToggleColor("project", key); }));
+  btns.appendChild(orgBtn("MOVE", function () { orgMoveProject(key); }));
+  var del = orgBtn("DELETE", function () { orgDeleteProject(key); });
   del.style.color = "#ff8585";
   btns.appendChild(del);
   row.appendChild(btns);
-  orgMaybeSwatches(row, "project", name);
+  orgMaybeSwatches(row, "project", key);
   return row;
 }
 function orgSectionBlock(m, names, s) {
@@ -3069,15 +3132,19 @@ function orgRenderSearch(box, m, names, q) {
 function renderOrganizer(namesOpt) {
   var box = document.getElementById("orgList");
   if (!box) return;
-  var paint = function (names) {
-    var m = orgSyncMeta(orgLoadMeta(), names);
+  var paint = function (localNames) {
+    var cloudKeys = orgCloudState === "ok" ? orgCloudKeys() : null;
+    var m = orgSyncMeta(orgLoadMeta(), localNames, cloudKeys);
     orgSaveMeta(m);
+    var names = orgKnownKeys(m, localNames);
     box.innerHTML = "";
     var searchEl = document.getElementById("orgSearch");
     var q = searchEl ? searchEl.value.trim().toLowerCase() : "";
-    if (q) { orgRenderSearch(box, m, names, q); return; }
+    if (q) { orgRenderSearch(box, m, names, q); orgCloudNote(box); orgMaybeFetchCloud(); return; }
     if (!names.length && !m.folders.length) {
       box.innerHTML = '<div style="color:#98989f; font-size:13px; margin-bottom:10px;">No saved projects yet. Save a song and it will show up here.</div>';
+      orgCloudNote(box);
+      orgMaybeFetchCloud();
       return;
     }
     m.folders.forEach(function (f) { box.appendChild(orgFolderBlock(m, names, f)); });
@@ -3101,16 +3168,35 @@ function renderOrganizer(namesOpt) {
         box.appendChild(r);
       });
     }
+    orgCloudNote(box);
+    orgMaybeFetchCloud();
   };
   if (namesOpt) paint(namesOpt);
   else dbAllNames().then(paint);
 }
-function orgOpenProject(name) {
+function orgMaybeFetchCloud() { if (orgCloudState === "idle") orgFetchCloud(); }
+function orgCloudNote(box) {
+  if (orgCloudState !== "signin" && orgCloudState !== "error") return;
+  var d = document.createElement("div");
+  d.style.cssText = "font-size:12px; color:#98989f; margin:6px 0 10px;";
+  d.textContent = orgCloudState === "signin"
+    ? "Cloud projects: sign in on 8bfr.com and your cloud projects will show here too."
+    : "Cloud projects could not load right now - your projects on this device still show above.";
+  box.appendChild(d);
+}
+function orgOpenProject(key) {
+  if (orgIsCloudKey(key)) {
+    closeSheet("sheetActions");
+    loadCloudProject(orgCloudPid(key));
+    return;
+  }
   var sel = document.getElementById("projectList");
-  if (sel) sel.value = name;
+  if (sel) sel.value = key;
   document.getElementById("btnLoad").click();
 }
-function orgDeleteProject(name) {
+function orgDeleteProject(key) {
+  if (orgIsCloudKey(key)) { deleteCloudProject(orgCloudPid(key)); return; }
+  var name = key;
   var m = orgLoadMeta();
   var e = m.projects[name];
   var lab = e ? orgLabelOf(e, name) : name;
@@ -3186,25 +3272,30 @@ function orgSwapSection(id, dir) {
   orgSaveMeta(m);
   renderOrganizer();
 }
-function orgMoveProjectInList(name, dir) {
-  dbAllNames().then(function (names) {
-    var m = orgSyncMeta(orgLoadMeta(), names);
-    var e = m.projects[name]; if (!e) return;
+function orgMoveProjectInList(key, dir) {
+  dbAllNames().then(function (localNames) {
+    var cloudKeys = orgCloudState === "ok" ? orgCloudKeys() : null;
+    var m = orgSyncMeta(orgLoadMeta(), localNames, cloudKeys);
+    var names = orgKnownKeys(m, localNames);
+    var e = m.projects[key]; if (!e) return;
     var group = orgProjectsIn(m, names, e.folderId || null, e.sectionId || null);
-    var idx = group.indexOf(name);
+    var idx = group.indexOf(key);
     var j = idx + dir;
     if (idx < 0 || j < 0 || j >= group.length) return;
     var other = group[j];
-    var t = m.projects[name].order;
-    m.projects[name].order = m.projects[other].order;
+    var t = m.projects[key].order;
+    m.projects[key].order = m.projects[other].order;
     m.projects[other].order = t;
     orgSaveMeta(m);
-    renderOrganizer(names);
+    renderOrganizer(localNames);
   });
 }
-function orgMoveProject(name) {
-  dbAllNames().then(function (names) {
-    var m = orgSyncMeta(orgLoadMeta(), names);
+function orgMoveProject(key) {
+  dbAllNames().then(function (localNames) {
+    var cloudKeys = orgCloudState === "ok" ? orgCloudKeys() : null;
+    var m = orgSyncMeta(orgLoadMeta(), localNames, cloudKeys);
+    var names = orgKnownKeys(m, localNames);
+    var dispName = orgIsCloudKey(key) ? orgCloudPid(key) : key;
     var dests = [{ folderId: null, sectionId: null, label: "Unsorted" }];
     m.folders.slice().sort(orgByOrder).forEach(function (f) {
       m.sections.filter(function (s) { return s.folderId === f.id; }).sort(orgByOrder).forEach(function (s) {
@@ -3212,19 +3303,19 @@ function orgMoveProject(name) {
       });
     });
     if (dests.length === 1) { setStatus("Make a folder and a section first, then MOVE can put this project in it."); return; }
-    var txt = "Move \"" + name + "\" to:\n" + dests.map(function (d, i) { return (i + 1) + " - " + d.label; }).join("\n") + "\n\nType the number:";
+    var txt = "Move \"" + dispName + "\" to:\n" + dests.map(function (d, i) { return (i + 1) + " - " + d.label; }).join("\n") + "\n\nType the number:";
     var v = prompt(txt, "1");
     if (v === null) return;
     var idx = parseInt(v, 10) - 1;
     if (!(idx >= 0 && idx < dests.length)) { setStatus("That number was not on the list - nothing moved."); return; }
-    var e = m.projects[name]; if (!e) return;
+    var e = m.projects[key]; if (!e) return;
     e.folderId = dests[idx].folderId;
     e.sectionId = dests[idx].sectionId;
-    var sibs = orgProjectsIn(m, names, e.folderId, e.sectionId).filter(function (n) { return n !== name; });
+    var sibs = orgProjectsIn(m, names, e.folderId, e.sectionId).filter(function (n) { return n !== key; });
     e.order = sibs.length ? (m.projects[sibs[sibs.length - 1]].order + 1) : 0;
     orgSaveMeta(m);
-    renderOrganizer(names);
-    setStatus("Moved \"" + name + "\" to " + dests[idx].label + ".");
+    renderOrganizer(localNames);
+    setStatus("Moved \"" + dispName + "\" to " + dests[idx].label + ".");
   });
 }
 function orgAddFolder() {
@@ -3518,8 +3609,8 @@ function autoCloudSave(name) {
       })
       .then(function (out) {
         var d = out.d || {};
-        if (d.error === "slots_full") { showCloudLimitPopup("slots", d); return null; }
-        if (d.error === "quota_full") { showCloudLimitPopup("quota", d); return null; }
+        if (d.error === "slots_full") { setStatus(cloudLimitText("slots", d)); showCloudLimitPopup("slots", d); return null; }
+        if (d.error === "quota_full") { setStatus(cloudLimitText("quota", d)); showCloudLimitPopup("quota", d); return null; }
         if (d.error === "site_limit") {
           setStatus("10GB site limit reached - export to Drive instead.");
           showCloudLimitPopup("site", d);
@@ -3539,6 +3630,7 @@ function autoCloudSave(name) {
           }
           setStatus("Saved to 8bfr.com cloud.");
           refreshCloudInfo();
+          orgOnCloudChanged();
           return null;
         });
       });
@@ -3547,14 +3639,21 @@ function autoCloudSave(name) {
     cloudLog("Cloud save failed (network).");
   });
 }
+var CLOUD_TIER_SLOTS = { free: 1, vip: 3, pro: 5, elite: 10 };
+function cloudLimitText(kind, d) {
+  var n = null;
+  if (d && typeof d.slots === "number") n = d.slots;
+  else if (d && d.tier && typeof CLOUD_TIER_SLOTS[String(d.tier).toLowerCase()] === "number") n = CLOUD_TIER_SLOTS[String(d.tier).toLowerCase()];
+  if (n === null) n = 1;
+  return "Your plan saves " + n + " project" + (n === 1 ? "" : "s") + " to the 8BFR cloud - upgrade to save more.";
+}
 function showCloudLimitPopup(kind, d) {
   var txt = document.getElementById("cloudLimitText");
   if (!txt) return;
   if (kind === "slots") {
-    var n = (d && typeof d.count === "number") ? d.count : 0;
-    txt.textContent = "You already have " + n + " project" + (n === 1 ? "" : "s") + " saved on 8bfr.com. To save more projects on 8bfr.com servers, upgrade your account. Alternatively, click here to export to your Drive.";
+    txt.textContent = cloudLimitText("slots", d) + " Your project is still saved on this device. You can also export the project file to your Drive instead.";
   } else if (kind === "quota") {
-    txt.textContent = "This project is bigger than the space left in your account. To save more on 8bfr.com servers, upgrade your account. Alternatively, click here to export to your Drive.";
+    txt.textContent = cloudLimitText("quota", d) + " This project is bigger than the cloud space left on your plan. Your project is still saved on this device. You can also export the project file to your Drive instead.";
   } else {
     txt.textContent = "10GB site limit reached - export to Drive instead.";
   }
@@ -3653,6 +3752,7 @@ function deleteCloudProject(pid) {
         setStatus("Deleted \"" + pid + "\" from the cloud.");
         refreshCloudInfo();
         refreshCloudPicker();
+        orgOnCloudChanged();
       } else {
         setStatus("Cloud delete failed - please try again.");
       }
