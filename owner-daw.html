@@ -332,7 +332,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2027-01-01 R28";
+  var BUILD = "2027-01-01 R29";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -358,13 +358,18 @@
     <button class="halfCard" id="homeStudio"><span class="ic">PLAY</span>Open Studio</button>
     <button class="halfCard" id="homeSettings"><span class="ic">GEAR</span>Settings</button>
   </div>
-  <h3>Recent Projects</h3>
-  <div id="recentList"></div>
+  <h3>Your Projects</h3>
+  <div id="homeOrgPanel">
+    <div style="font-size:12px; color:#98989f; line-height:1.5; margin-bottom:10px;">Your saved projects, organized in folders and sections so they are easy to find. Give each folder, section and project a label and a color - the label never changes the real file name. Tap OPEN to load a project. Projects saved on 8bfr.com show here too, with a CLOUD tag, in the same folders - organizing is always free, on every plan. New saves land in Unsorted, newest first.</div>
+    <input type="text" id="orgSearchHome" placeholder="Search name, label, folder or section" style="width:100%; box-sizing:border-box; margin-bottom:10px;">
+    <div id="orgListHome"></div>
+    <button class="orgBtn" id="orgAddFolderHome">+ ADD FOLDER</button>
+  </div>
   <div id="helpText" style="margin-top:16px; font-size:12px; color:#98989f; line-height:1.5">
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R28</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R29</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -585,7 +590,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R28</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R29</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -2856,7 +2861,7 @@ function refreshProjectList() {
     renderOrganizer(names);
   });
 }
-/* ============================== PROJECT ORGANIZER (R27) ==============================
+/* ============================== PROJECT ORGANIZER (R29) ==============================
    Folders > Sections > Projects for the Saved Projects list, so a
    long list never turns into a BandLab-style pile. Organization lives in
    localStorage (key dawOrgMetaV1), separate from the projects themselves:
@@ -2865,7 +2870,12 @@ function refreshProjectList() {
    Organizing is FREE for every plan and is never gated - the plan limit
    only counts how many projects are stored in the 8BFR cloud.
    Projects with no folder/section yet show under "Unsorted". Autosave
-   records are never listed here (dbAllNames already filters them out). */
+   records are never listed here (dbAllNames already filters them out).
+   R29: the same organizer also renders on the Home screen (orgListHome),
+   in place of the old plain recent-projects list - same dawOrgMetaV1
+   meta, same data, so both views always match. A project seen for the
+   first time goes to the TOP of its group (new saves start in Unsorted),
+   so Unsorted reads newest first, like the recent list did. */
 var ORG_META_KEY = "dawOrgMetaV1";
 var ORG_COLORS = ["#f5c542", "#e03131", "#1971c2", "#2f9e44", "#e8590c", "#7b61ff", "#12b886", "#e64980", "#4dabf7", "#a9e34b", "#f783ac", "#868e96"];
 var orgColorTarget = null; /* { kind: "folder"|"section"|"project", id: idOrName } */
@@ -2939,8 +2949,9 @@ function orgSyncMeta(m, localNames, cloudKeys) {
     if (orgIsCloudKey(n) && !cloudKeys) return; /* cloud list not loaded - keep its organizing as-is */
     if (!keep[n]) delete m.projects[n];
   });
+  var freshKeys = {};
   names.forEach(function (n) {
-    if (!m.projects[n]) m.projects[n] = { folderId: null, sectionId: null, label: "", color: "", order: 0 };
+    if (!m.projects[n]) { m.projects[n] = { folderId: null, sectionId: null, label: "", color: "", order: 0 }; freshKeys[n] = true; }
     var e = m.projects[n];
     if (e.sectionId && !orgSectionById(m, e.sectionId)) e.sectionId = null;
     if (e.sectionId) e.folderId = orgSectionById(m, e.sectionId).folderId;
@@ -2959,7 +2970,11 @@ function orgSyncMeta(m, localNames, cloudKeys) {
     groups[k].push(n);
   });
   Object.keys(groups).forEach(function (k) {
-    groups[k].sort(function (a, b) { return (m.projects[a].order || 0) - (m.projects[b].order || 0) || (a < b ? -1 : 1); });
+    groups[k].sort(function (a, b) {
+      var fa = freshKeys[a] ? 0 : 1, fb = freshKeys[b] ? 0 : 1;
+      if (fa !== fb) return fa - fb;
+      return (m.projects[a].order || 0) - (m.projects[b].order || 0) || (a < b ? -1 : 1);
+    });
     groups[k].forEach(function (n, i) { m.projects[n].order = i; });
   });
   return m;
@@ -3139,46 +3154,57 @@ function orgRenderSearch(box, m, names, q) {
     box.appendChild(d);
   }
 }
+/* R29: the organizer renders in two places from the same meta - the
+   Project Actions sheet (orgList) and the Home screen (orgListHome). */
+function orgTargets() {
+  var t = [];
+  var b1 = document.getElementById("orgList");
+  if (b1) t.push({ box: b1, search: document.getElementById("orgSearch") });
+  var b2 = document.getElementById("orgListHome");
+  if (b2) t.push({ box: b2, search: document.getElementById("orgSearchHome") });
+  return t;
+}
+function orgPaintTarget(box, searchEl, m, names) {
+  box.innerHTML = "";
+  var q = searchEl ? searchEl.value.trim().toLowerCase() : "";
+  if (q) { orgRenderSearch(box, m, names, q); orgCloudNote(box); return; }
+  if (!names.length && !m.folders.length) {
+    box.innerHTML = '<div style="color:#98989f; font-size:13px; margin-bottom:10px;">No saved projects yet. Save a song and it will show up here.</div>';
+    orgCloudNote(box);
+    return;
+  }
+  m.folders.forEach(function (f) { box.appendChild(orgFolderBlock(m, names, f)); });
+  var unsorted = orgProjectsIn(m, names, null, null);
+  if (unsorted.length) {
+    var h = document.createElement("div");
+    h.className = "orgRow";
+    h.style.background = "#17171a";
+    var t = document.createElement("span");
+    t.className = "orgFolder";
+    t.textContent = "Unsorted";
+    h.appendChild(t);
+    var d = document.createElement("div");
+    d.style.cssText = "font-size:12px; color:#98989f; margin-top:3px;";
+    d.textContent = "Projects not in a folder yet, newest first.";
+    h.appendChild(d);
+    box.appendChild(h);
+    unsorted.forEach(function (n) {
+      var r = orgProjectRow(m, n, "", true);
+      r.style.marginLeft = "14px";
+      box.appendChild(r);
+    });
+  }
+  orgCloudNote(box);
+}
 function renderOrganizer(namesOpt) {
-  var box = document.getElementById("orgList");
-  if (!box) return;
+  var targets = orgTargets();
+  if (!targets.length) return;
   var paint = function (localNames) {
     var cloudKeys = orgCloudState === "ok" ? orgCloudKeys() : null;
     var m = orgSyncMeta(orgLoadMeta(), localNames, cloudKeys);
     orgSaveMeta(m);
     var names = orgKnownKeys(m, localNames);
-    box.innerHTML = "";
-    var searchEl = document.getElementById("orgSearch");
-    var q = searchEl ? searchEl.value.trim().toLowerCase() : "";
-    if (q) { orgRenderSearch(box, m, names, q); orgCloudNote(box); orgMaybeFetchCloud(); return; }
-    if (!names.length && !m.folders.length) {
-      box.innerHTML = '<div style="color:#98989f; font-size:13px; margin-bottom:10px;">No saved projects yet. Save a song and it will show up here.</div>';
-      orgCloudNote(box);
-      orgMaybeFetchCloud();
-      return;
-    }
-    m.folders.forEach(function (f) { box.appendChild(orgFolderBlock(m, names, f)); });
-    var unsorted = orgProjectsIn(m, names, null, null);
-    if (unsorted.length) {
-      var h = document.createElement("div");
-      h.className = "orgRow";
-      h.style.background = "#17171a";
-      var t = document.createElement("span");
-      t.className = "orgFolder";
-      t.textContent = "Unsorted";
-      h.appendChild(t);
-      var d = document.createElement("div");
-      d.style.cssText = "font-size:12px; color:#98989f; margin-top:3px;";
-      d.textContent = "Projects not in a folder yet.";
-      h.appendChild(d);
-      box.appendChild(h);
-      unsorted.forEach(function (n) {
-        var r = orgProjectRow(m, n, "", true);
-        r.style.marginLeft = "14px";
-        box.appendChild(r);
-      });
-    }
-    orgCloudNote(box);
+    targets.forEach(function (t) { orgPaintTarget(t.box, t.search, m, names); });
     orgMaybeFetchCloud();
   };
   if (namesOpt) paint(namesOpt);
@@ -3195,13 +3221,19 @@ function orgCloudNote(box) {
   box.appendChild(d);
 }
 function orgOpenProject(key) {
+  /* R29: opening from the Home organizer must land in the Studio view,
+     like the old recent-projects list did. From the Project Actions
+     sheet the Studio is already on screen, so nothing changes there. */
+  var fromHome = (typeof currentView !== "undefined" && currentView === "viewHome");
   if (orgIsCloudKey(key)) {
     closeSheet("sheetActions");
     loadCloudProject(orgCloudPid(key));
+    if (fromHome) showView("viewStudio");
     return;
   }
   var sel = document.getElementById("projectList");
   if (sel) sel.value = key;
+  if (fromHome) showView("viewStudio");
   document.getElementById("btnLoad").click();
 }
 function orgDeleteProject(key) {
@@ -3378,6 +3410,10 @@ function orgDeleteSection(id) {
   if (s) s.addEventListener("input", function () { renderOrganizer(); });
   var b = document.getElementById("orgAddFolder");
   if (b) b.addEventListener("click", function () { orgAddFolder(); });
+  var sh = document.getElementById("orgSearchHome");
+  if (sh) sh.addEventListener("input", function () { renderOrganizer(); });
+  var bh = document.getElementById("orgAddFolderHome");
+  if (bh) bh.addEventListener("click", function () { orgAddFolder(); });
 })();
 
 /* ============================== AUTOSAVE ============================== */
@@ -3993,26 +4029,11 @@ function freshProject() {
   return true;
 }
 function renderHome() {
-  var list = document.getElementById("recentList");
-  list.innerHTML = "";
-  dbAllNames().then(function (names) {
-    if (!names.length) {
-      list.innerHTML = '<div style="color:#98989f; font-size:13px;">No saved projects yet. Start one above - it will show up here.</div>';
-      return;
-    }
-    names.forEach(function (n) {
-      var b = document.createElement("button");
-      b.className = "recentItem";
-      b.innerHTML = '<span class="tile">8B</span><span><span class="rn"></span><br><span class="rd">Tap to open</span></span>';
-      b.querySelector(".rn").textContent = n;
-      b.addEventListener("click", function () {
-        document.getElementById("projectList").value = n;
-        showView("viewStudio");
-        document.getElementById("btnLoad").click();
-      });
-      list.appendChild(b);
-    });
-  });
+  /* R29: the Home screen shows the full project organizer (folders,
+     sections, labels, colors, search) in place of the old plain
+     recent-projects list - same dawOrgMetaV1 data as the Project
+     Actions sheet, so both views always match. */
+  renderOrganizer();
 }
 document.getElementById("homeNew").addEventListener("click", function () { if (!freshProject()) return; showView("viewStudio"); setStatus("New project. Import a beat or tap + to add a track."); });
 document.getElementById("homeResume").addEventListener("click", function () { showView("viewStudio"); renderAll(); });
