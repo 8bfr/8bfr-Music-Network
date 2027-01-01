@@ -120,6 +120,13 @@
   #loopRegion .lpTag { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: bold; letter-spacing: 1.5px; color: rgba(255,255,255,0.9); pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
   #loopRegion .lpStop { position: absolute; top: -3px; width: 11px; height: 34px; background: #ff453a; border: 1.5px solid #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,0.6); pointer-events: none; z-index: 2; }
   .fmtBtn.active { background: #f5c542 !important; color: #000 !important; border-color: #f5c542 !important; }
+  .orgBtn { min-height: 44px; padding: 10px 12px; font-size: 14px; }
+  .orgChip { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; border: 1px solid rgba(255,255,255,0.35); }
+  .orgRow { border: 1px solid #2c2c30; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .orgBtnRow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .orgFolder { font-size: 17px; font-weight: 700; }
+  .orgSection { font-size: 15px; font-weight: 600; }
+  .orgSwatch { width: 40px; height: 40px; min-height: 40px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.4); padding: 0; }
   #loopRegion .lpStopL { left: -3px; }
   #loopRegion .lpStopR { right: -3px; }
   #lyricsFloat { display: none; position: fixed; right: 10px; bottom: 96px; width: min(78vw, 340px); max-height: 52vh; z-index: 80; background: rgba(18,18,20,0.96); border: 1px solid #3a3a3c; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,0.6); flex-direction: column; overflow: hidden; }
@@ -324,7 +331,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2026-12-31 R25";
+  var BUILD = "2027-01-01 R26";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -356,7 +363,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2026-12-31 R25</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-01 R26</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -577,7 +584,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT EACH TRACK SEPARATELY</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads one file per track (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2026-12-31 R25</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-01 R26</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -709,9 +716,14 @@
       <span class="dot" style="background:#1971c2;">+</span>
       <span><span class="st">Import Audio</span><br><span class="ss">Add a beat or stem to this song</span></span>
     </button>
-    <div class="frow" style="margin-top:14px;"><label>Open</label>
-      <select id="projectList" style="flex:1"><option value="">Saved projects</option></select>
-      <button id="btnLoad">OPEN</button>
+    <select id="projectList" style="display:none"><option value="">Saved projects</option></select>
+    <button id="btnLoad" style="display:none">OPEN</button>
+    <div id="orgPanel" style="margin-top:16px; border-top:1px solid #2c2c30; padding-top:12px;">
+      <div style="font-size:15px; font-weight:600; margin-bottom:4px;">Saved Projects</div>
+      <div style="font-size:12px; color:#98989f; line-height:1.5; margin-bottom:10px;">Organize your projects in folders and sections so they are easy to find. Give each folder, section and project a label and a color - the label is just for finding things, it never changes the real file name. Tap OPEN to load a project.</div>
+      <input type="text" id="orgSearch" placeholder="Search name, label, folder or section" style="width:100%; box-sizing:border-box; margin-bottom:10px;">
+      <div id="orgList"></div>
+      <button class="orgBtn" id="orgAddFolder">+ ADD FOLDER</button>
     </div>
     <button class="sheetItem" id="actionsClose">
       <span class="dot" style="background:#3a3a3c;">X</span>
@@ -2803,6 +2815,15 @@ function dbGet(name) {
     });
   });
 }
+function dbDelete(name) {
+  return openDb().then(function (db) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction("projects", "readwrite");
+      tx.objectStore("projects").delete(name);
+      tx.oncomplete = resolve; tx.onerror = function () { reject(tx.error); };
+    });
+  });
+}
 function dbAllNames() {
   return openDb().then(function (db) {
     return new Promise(function (resolve) {
@@ -2821,8 +2842,443 @@ function refreshProjectList() {
       o.value = n; o.textContent = n;
       sel.appendChild(o);
     });
+    renderOrganizer(names);
   });
 }
+/* ============================== PROJECT ORGANIZER (R26) ==============================
+   Folders > Sections > Projects for the local Saved Projects list, so a
+   long list never turns into a BandLab-style pile. Organization lives in
+   localStorage (key dawOrgMetaV1), separate from the projects themselves:
+   a label, color or folder NEVER changes a project's real IndexedDB name.
+   Projects with no folder/section yet show under "Unsorted". Autosave
+   records are never listed here (dbAllNames already filters them out). */
+var ORG_META_KEY = "dawOrgMetaV1";
+var ORG_COLORS = ["#f5c542", "#e03131", "#1971c2", "#2f9e44", "#e8590c", "#7b61ff", "#12b886", "#e64980", "#4dabf7", "#a9e34b", "#f783ac", "#868e96"];
+var orgColorTarget = null; /* { kind: "folder"|"section"|"project", id: idOrName } */
+
+function orgLoadMeta() {
+  var m = null;
+  try { m = JSON.parse(localStorage.getItem(ORG_META_KEY) || "null"); } catch (e) {}
+  if (!m || typeof m !== "object") m = {};
+  if (!Array.isArray(m.folders)) m.folders = [];
+  if (!Array.isArray(m.sections)) m.sections = [];
+  if (!m.projects || typeof m.projects !== "object") m.projects = {};
+  return m;
+}
+function orgSaveMeta(m) { try { localStorage.setItem(ORG_META_KEY, JSON.stringify(m)); } catch (e) {} }
+function orgUid(p) { return p + Date.now().toString(36) + Math.floor(Math.random() * 100000).toString(36); }
+function orgByOrder(a, b) { return (a.order || 0) - (b.order || 0); }
+function orgFolderById(m, id) { for (var i = 0; i < m.folders.length; i++) if (m.folders[i].id === id) return m.folders[i]; return null; }
+function orgSectionById(m, id) { for (var i = 0; i < m.sections.length; i++) if (m.sections[i].id === id) return m.sections[i]; return null; }
+function orgLabelOf(entry, name) { return (entry && entry.label) ? entry.label : name; }
+
+/* Make the meta match the real project list: drop sections whose folder is
+   gone, drop meta for deleted projects, add new projects to Unsorted, fix
+   broken folder/section links, and renumber orders inside each group. */
+function orgSyncMeta(m, names) {
+  m.sections = m.sections.filter(function (s) { return !!orgFolderById(m, s.folderId); });
+  var keep = {};
+  names.forEach(function (n) { keep[n] = true; });
+  Object.keys(m.projects).forEach(function (n) { if (!keep[n]) delete m.projects[n]; });
+  names.forEach(function (n) {
+    if (!m.projects[n]) m.projects[n] = { folderId: null, sectionId: null, label: "", color: "", order: 0 };
+    var e = m.projects[n];
+    if (e.sectionId && !orgSectionById(m, e.sectionId)) e.sectionId = null;
+    if (e.sectionId) e.folderId = orgSectionById(m, e.sectionId).folderId;
+    else e.folderId = null;
+  });
+  m.folders.sort(orgByOrder);
+  m.folders.forEach(function (f, i) { f.order = i; });
+  m.folders.forEach(function (f) {
+    m.sections.filter(function (s) { return s.folderId === f.id; }).sort(orgByOrder).forEach(function (s, i) { s.order = i; });
+  });
+  var groups = {};
+  names.forEach(function (n) {
+    var e = m.projects[n];
+    var k = (e.folderId || "-") + "|" + (e.sectionId || "-");
+    if (!groups[k]) groups[k] = [];
+    groups[k].push(n);
+  });
+  Object.keys(groups).forEach(function (k) {
+    groups[k].sort(function (a, b) { return (m.projects[a].order || 0) - (m.projects[b].order || 0) || (a < b ? -1 : 1); });
+    groups[k].forEach(function (n, i) { m.projects[n].order = i; });
+  });
+  return m;
+}
+function orgProjectsIn(m, names, folderId, sectionId) {
+  return names.filter(function (n) {
+    var e = m.projects[n];
+    return (e.folderId || null) === folderId && (e.sectionId || null) === sectionId;
+  }).sort(function (a, b) { return (m.projects[a].order || 0) - (m.projects[b].order || 0) || (a < b ? -1 : 1); });
+}
+function orgChip(color) {
+  var c = document.createElement("span");
+  c.className = "orgChip";
+  c.style.background = color || "transparent";
+  return c;
+}
+function orgBtn(text, fn) {
+  var b = document.createElement("button");
+  b.className = "orgBtn";
+  b.textContent = text;
+  b.addEventListener("click", fn);
+  return b;
+}
+function orgSwatchRow(kind, id) {
+  var row = document.createElement("div");
+  row.className = "orgBtnRow";
+  ORG_COLORS.forEach(function (col) {
+    var s = document.createElement("button");
+    s.className = "orgSwatch";
+    s.style.background = col;
+    s.addEventListener("click", function () { orgSetColor(kind, id, col); });
+    row.appendChild(s);
+  });
+  row.appendChild(orgBtn("NO COLOR", function () { orgSetColor(kind, id, ""); }));
+  return row;
+}
+function orgMaybeSwatches(parent, kind, id) {
+  if (orgColorTarget && orgColorTarget.kind === kind && orgColorTarget.id === id) parent.appendChild(orgSwatchRow(kind, id));
+}
+function orgProjectRow(m, name, showPath, withArrows) {
+  var e = m.projects[name];
+  var row = document.createElement("div");
+  row.className = "orgRow";
+  var head = document.createElement("div");
+  head.appendChild(orgChip(e.color));
+  var lab = document.createElement("span");
+  lab.style.cssText = "font-size:15px; font-weight:600;";
+  lab.textContent = orgLabelOf(e, name);
+  head.appendChild(lab);
+  row.appendChild(head);
+  var sub = document.createElement("div");
+  sub.style.cssText = "font-size:12px; color:#98989f; margin-top:3px;";
+  sub.textContent = "File: " + name + (showPath ? "  -  " + showPath : "");
+  row.appendChild(sub);
+  var btns = document.createElement("div");
+  btns.className = "orgBtnRow";
+  var open = orgBtn("OPEN", function () { orgOpenProject(name); });
+  open.style.cssText = "background:#f5c542; color:#000; font-weight:700;";
+  btns.appendChild(open);
+  if (withArrows) {
+    btns.appendChild(orgBtn("UP", function () { orgMoveProjectInList(name, -1); }));
+    btns.appendChild(orgBtn("DOWN", function () { orgMoveProjectInList(name, 1); }));
+  }
+  btns.appendChild(orgBtn("LABEL", function () { orgEditLabel("project", name); }));
+  btns.appendChild(orgBtn("COLOR", function () { orgToggleColor("project", name); }));
+  btns.appendChild(orgBtn("MOVE", function () { orgMoveProject(name); }));
+  var del = orgBtn("DELETE", function () { orgDeleteProject(name); });
+  del.style.color = "#ff8585";
+  btns.appendChild(del);
+  row.appendChild(btns);
+  orgMaybeSwatches(row, "project", name);
+  return row;
+}
+function orgSectionBlock(m, names, s) {
+  var wrap = document.createElement("div");
+  var head = document.createElement("div");
+  head.className = "orgRow";
+  head.style.marginLeft = "14px";
+  var line = document.createElement("div");
+  line.appendChild(orgChip(s.color));
+  var lab = document.createElement("span");
+  lab.className = "orgSection";
+  lab.textContent = s.label || "Section";
+  line.appendChild(lab);
+  head.appendChild(line);
+  var btns = document.createElement("div");
+  btns.className = "orgBtnRow";
+  btns.appendChild(orgBtn("UP", function () { orgSwapSection(s.id, -1); }));
+  btns.appendChild(orgBtn("DOWN", function () { orgSwapSection(s.id, 1); }));
+  btns.appendChild(orgBtn("LABEL", function () { orgEditLabel("section", s.id); }));
+  btns.appendChild(orgBtn("COLOR", function () { orgToggleColor("section", s.id); }));
+  var del = orgBtn("DELETE", function () { orgDeleteSection(s.id); });
+  del.style.color = "#ff8585";
+  btns.appendChild(del);
+  head.appendChild(btns);
+  orgMaybeSwatches(head, "section", s.id);
+  wrap.appendChild(head);
+  var projs = orgProjectsIn(m, names, s.folderId, s.id);
+  projs.forEach(function (n) {
+    var r = orgProjectRow(m, n, "", true);
+    r.style.marginLeft = "28px";
+    wrap.appendChild(r);
+  });
+  if (!projs.length) {
+    var none = document.createElement("div");
+    none.style.cssText = "font-size:12px; color:#98989f; margin:0 0 10px 28px;";
+    none.textContent = "No projects here yet.";
+    wrap.appendChild(none);
+  }
+  return wrap;
+}
+function orgFolderBlock(m, names, f) {
+  var wrap = document.createElement("div");
+  var head = document.createElement("div");
+  head.className = "orgRow";
+  head.style.background = "#17171a";
+  var line = document.createElement("div");
+  line.appendChild(orgChip(f.color));
+  var lab = document.createElement("span");
+  lab.className = "orgFolder";
+  lab.textContent = f.label || "Folder";
+  line.appendChild(lab);
+  head.appendChild(line);
+  var btns = document.createElement("div");
+  btns.className = "orgBtnRow";
+  btns.appendChild(orgBtn("UP", function () { orgSwapFolder(f.id, -1); }));
+  btns.appendChild(orgBtn("DOWN", function () { orgSwapFolder(f.id, 1); }));
+  btns.appendChild(orgBtn("LABEL", function () { orgEditLabel("folder", f.id); }));
+  btns.appendChild(orgBtn("COLOR", function () { orgToggleColor("folder", f.id); }));
+  btns.appendChild(orgBtn("+ SECTION", function () { orgAddSection(f.id); }));
+  var del = orgBtn("DELETE", function () { orgDeleteFolder(f.id); });
+  del.style.color = "#ff8585";
+  btns.appendChild(del);
+  head.appendChild(btns);
+  orgMaybeSwatches(head, "folder", f.id);
+  wrap.appendChild(head);
+  var secs = m.sections.filter(function (s) { return s.folderId === f.id; }).sort(orgByOrder);
+  secs.forEach(function (s) { wrap.appendChild(orgSectionBlock(m, names, s)); });
+  if (!secs.length) {
+    var none = document.createElement("div");
+    none.style.cssText = "font-size:12px; color:#98989f; margin:0 0 10px 14px;";
+    none.textContent = "No sections yet. Tap + SECTION to add one, then MOVE projects into it.";
+    wrap.appendChild(none);
+  }
+  return wrap;
+}
+function orgRenderSearch(box, m, names, q) {
+  var hits = 0;
+  names.forEach(function (n) {
+    var e = m.projects[n];
+    var f = e.folderId ? orgFolderById(m, e.folderId) : null;
+    var s = e.sectionId ? orgSectionById(m, e.sectionId) : null;
+    var path = f ? ((f.label || "Folder") + (s ? " / " + (s.label || "Section") : "")) : "Unsorted";
+    var hay = (n + " " + orgLabelOf(e, n) + " " + (f ? (f.label || "") : "") + " " + (s ? (s.label || "") : "")).toLowerCase();
+    if (hay.indexOf(q) === -1) return;
+    hits++;
+    box.appendChild(orgProjectRow(m, n, path, false));
+  });
+  if (!hits) {
+    var d = document.createElement("div");
+    d.style.cssText = "color:#98989f; font-size:13px; margin-bottom:10px;";
+    d.textContent = "Nothing matches that search.";
+    box.appendChild(d);
+  }
+}
+function renderOrganizer(namesOpt) {
+  var box = document.getElementById("orgList");
+  if (!box) return;
+  var paint = function (names) {
+    var m = orgSyncMeta(orgLoadMeta(), names);
+    orgSaveMeta(m);
+    box.innerHTML = "";
+    var searchEl = document.getElementById("orgSearch");
+    var q = searchEl ? searchEl.value.trim().toLowerCase() : "";
+    if (q) { orgRenderSearch(box, m, names, q); return; }
+    if (!names.length && !m.folders.length) {
+      box.innerHTML = '<div style="color:#98989f; font-size:13px; margin-bottom:10px;">No saved projects yet. Save a song and it will show up here.</div>';
+      return;
+    }
+    m.folders.forEach(function (f) { box.appendChild(orgFolderBlock(m, names, f)); });
+    var unsorted = orgProjectsIn(m, names, null, null);
+    if (unsorted.length) {
+      var h = document.createElement("div");
+      h.className = "orgRow";
+      h.style.background = "#17171a";
+      var t = document.createElement("span");
+      t.className = "orgFolder";
+      t.textContent = "Unsorted";
+      h.appendChild(t);
+      var d = document.createElement("div");
+      d.style.cssText = "font-size:12px; color:#98989f; margin-top:3px;";
+      d.textContent = "Projects not in a folder yet.";
+      h.appendChild(d);
+      box.appendChild(h);
+      unsorted.forEach(function (n) {
+        var r = orgProjectRow(m, n, "", true);
+        r.style.marginLeft = "14px";
+        box.appendChild(r);
+      });
+    }
+  };
+  if (namesOpt) paint(namesOpt);
+  else dbAllNames().then(paint);
+}
+function orgOpenProject(name) {
+  var sel = document.getElementById("projectList");
+  if (sel) sel.value = name;
+  document.getElementById("btnLoad").click();
+}
+function orgDeleteProject(name) {
+  var m = orgLoadMeta();
+  var e = m.projects[name];
+  var lab = e ? orgLabelOf(e, name) : name;
+  if (!confirm("Delete \"" + lab + "\" (file: " + name + ") from this device? This cannot be undone. A copy saved on 8bfr.com cloud is not touched.")) return;
+  dbDelete(name).then(function () {
+    var mm = orgLoadMeta();
+    delete mm.projects[name];
+    orgSaveMeta(mm);
+    refreshProjectList();
+    setStatus("Deleted \"" + name + "\" from this device.");
+  }).catch(function () { setStatus("Delete failed - please try again."); });
+}
+function orgEditLabel(kind, id) {
+  var m = orgLoadMeta();
+  var cur = "";
+  var apply = null;
+  if (kind === "folder") {
+    var f = orgFolderById(m, id); if (!f) return;
+    cur = f.label || "";
+    apply = function (v) { f.label = v; };
+  } else if (kind === "section") {
+    var s = orgSectionById(m, id); if (!s) return;
+    cur = s.label || "";
+    apply = function (v) { s.label = v; };
+  } else {
+    var e = m.projects[id];
+    if (!e) { e = { folderId: null, sectionId: null, label: "", color: "", order: 0 }; m.projects[id] = e; }
+    cur = e.label || "";
+    apply = function (v) { e.label = v; };
+  }
+  var msg = kind === "project" ? "Label for this project (shown in the list - the file name does not change):" : "Label:";
+  var v = prompt(msg, cur);
+  if (v === null) return;
+  apply(v.trim());
+  orgSaveMeta(m);
+  renderOrganizer();
+}
+function orgToggleColor(kind, id) {
+  if (orgColorTarget && orgColorTarget.kind === kind && orgColorTarget.id === id) orgColorTarget = null;
+  else orgColorTarget = { kind: kind, id: id };
+  renderOrganizer();
+}
+function orgSetColor(kind, id, color) {
+  var m = orgLoadMeta();
+  if (kind === "folder") { var f = orgFolderById(m, id); if (f) f.color = color; }
+  else if (kind === "section") { var s = orgSectionById(m, id); if (s) s.color = color; }
+  else { var e = m.projects[id]; if (e) e.color = color; }
+  orgSaveMeta(m);
+  orgColorTarget = null;
+  renderOrganizer();
+}
+function orgSwapOrders(a, b) { var t = a.order; a.order = b.order; b.order = t; }
+function orgSwapFolder(id, dir) {
+  var m = orgLoadMeta();
+  var arr = m.folders.slice().sort(orgByOrder);
+  var idx = -1;
+  arr.forEach(function (f, i) { if (f.id === id) idx = i; });
+  var j = idx + dir;
+  if (idx < 0 || j < 0 || j >= arr.length) return;
+  orgSwapOrders(arr[idx], arr[j]);
+  orgSaveMeta(m);
+  renderOrganizer();
+}
+function orgSwapSection(id, dir) {
+  var m = orgLoadMeta();
+  var sec = orgSectionById(m, id); if (!sec) return;
+  var arr = m.sections.filter(function (s) { return s.folderId === sec.folderId; }).sort(orgByOrder);
+  var idx = -1;
+  arr.forEach(function (s, i) { if (s.id === id) idx = i; });
+  var j = idx + dir;
+  if (idx < 0 || j < 0 || j >= arr.length) return;
+  orgSwapOrders(arr[idx], arr[j]);
+  orgSaveMeta(m);
+  renderOrganizer();
+}
+function orgMoveProjectInList(name, dir) {
+  dbAllNames().then(function (names) {
+    var m = orgSyncMeta(orgLoadMeta(), names);
+    var e = m.projects[name]; if (!e) return;
+    var group = orgProjectsIn(m, names, e.folderId || null, e.sectionId || null);
+    var idx = group.indexOf(name);
+    var j = idx + dir;
+    if (idx < 0 || j < 0 || j >= group.length) return;
+    var other = group[j];
+    var t = m.projects[name].order;
+    m.projects[name].order = m.projects[other].order;
+    m.projects[other].order = t;
+    orgSaveMeta(m);
+    renderOrganizer(names);
+  });
+}
+function orgMoveProject(name) {
+  dbAllNames().then(function (names) {
+    var m = orgSyncMeta(orgLoadMeta(), names);
+    var dests = [{ folderId: null, sectionId: null, label: "Unsorted" }];
+    m.folders.slice().sort(orgByOrder).forEach(function (f) {
+      m.sections.filter(function (s) { return s.folderId === f.id; }).sort(orgByOrder).forEach(function (s) {
+        dests.push({ folderId: f.id, sectionId: s.id, label: (f.label || "Folder") + " / " + (s.label || "Section") });
+      });
+    });
+    if (dests.length === 1) { setStatus("Make a folder and a section first, then MOVE can put this project in it."); return; }
+    var txt = "Move \"" + name + "\" to:\n" + dests.map(function (d, i) { return (i + 1) + " - " + d.label; }).join("\n") + "\n\nType the number:";
+    var v = prompt(txt, "1");
+    if (v === null) return;
+    var idx = parseInt(v, 10) - 1;
+    if (!(idx >= 0 && idx < dests.length)) { setStatus("That number was not on the list - nothing moved."); return; }
+    var e = m.projects[name]; if (!e) return;
+    e.folderId = dests[idx].folderId;
+    e.sectionId = dests[idx].sectionId;
+    var sibs = orgProjectsIn(m, names, e.folderId, e.sectionId).filter(function (n) { return n !== name; });
+    e.order = sibs.length ? (m.projects[sibs[sibs.length - 1]].order + 1) : 0;
+    orgSaveMeta(m);
+    renderOrganizer(names);
+    setStatus("Moved \"" + name + "\" to " + dests[idx].label + ".");
+  });
+}
+function orgAddFolder() {
+  var v = prompt("Folder label (example: Country):", "");
+  if (v === null || !v.trim()) return;
+  var m = orgLoadMeta();
+  m.folders.push({ id: orgUid("f"), label: v.trim(), color: "", order: m.folders.length });
+  orgSaveMeta(m);
+  renderOrganizer();
+  setStatus("Folder \"" + v.trim() + "\" added. Add a section inside it, then MOVE projects in.");
+}
+function orgAddSection(folderId) {
+  var v = prompt("Section label (example: Outlaw Country):", "");
+  if (v === null || !v.trim()) return;
+  var m = orgLoadMeta();
+  var count = m.sections.filter(function (s) { return s.folderId === folderId; }).length;
+  m.sections.push({ id: orgUid("s"), folderId: folderId, label: v.trim(), color: "", order: count });
+  orgSaveMeta(m);
+  renderOrganizer();
+}
+function orgDeleteFolder(id) {
+  var m = orgLoadMeta();
+  var f = orgFolderById(m, id); if (!f) return;
+  if (!confirm("Delete folder \"" + (f.label || "Folder") + "\"? Its sections go away and its projects move to Unsorted. No projects are deleted.")) return;
+  var secIds = {};
+  m.sections.forEach(function (s) { if (s.folderId === id) secIds[s.id] = true; });
+  m.sections = m.sections.filter(function (s) { return s.folderId !== id; });
+  m.folders = m.folders.filter(function (x) { return x.id !== id; });
+  Object.keys(m.projects).forEach(function (n) {
+    var e = m.projects[n];
+    if (e.folderId === id || (e.sectionId && secIds[e.sectionId])) { e.folderId = null; e.sectionId = null; }
+  });
+  orgSaveMeta(m);
+  renderOrganizer();
+}
+function orgDeleteSection(id) {
+  var m = orgLoadMeta();
+  var s = orgSectionById(m, id); if (!s) return;
+  if (!confirm("Delete section \"" + (s.label || "Section") + "\"? Its projects move to Unsorted. No projects are deleted.")) return;
+  m.sections = m.sections.filter(function (x) { return x.id !== id; });
+  Object.keys(m.projects).forEach(function (n) {
+    var e = m.projects[n];
+    if (e.sectionId === id) { e.folderId = null; e.sectionId = null; }
+  });
+  orgSaveMeta(m);
+  renderOrganizer();
+}
+(function () {
+  var s = document.getElementById("orgSearch");
+  if (s) s.addEventListener("input", function () { renderOrganizer(); });
+  var b = document.getElementById("orgAddFolder");
+  if (b) b.addEventListener("click", function () { orgAddFolder(); });
+})();
+
 /* ============================== AUTOSAVE ============================== */
 var AUTOSAVE_NAME = "__autosave__";
 var autosaveTimer = null, autosaveReady = false, sessionEpoch = 0;
