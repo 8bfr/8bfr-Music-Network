@@ -355,7 +355,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2027-01-02 R35";
+  var BUILD = "2027-01-02 R36";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -392,7 +392,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-02 R35</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-02 R36</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -607,12 +607,13 @@
     <h2 style="margin-top:20px;">Session Recovery</h2>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">If a session ever looks lost, look here first. This lists everything the studio has saved on this phone - your named projects plus the automatic session copies - and how many recordings each one holds. Tap OPEN on one to load it, then save it with a name so it stays for good.</div>
     <div class="setRow"><label>Recovery</label><button id="btnScanRecovery" class="grow">SCAN SAVED SESSIONS</button></div>
+    <div class="setRow" id="delAllBackupsRow" style="display:none;"><label>Backups</label><button id="btnDeleteAllBackups" class="grow" style="color:#ff8585;">DELETE ALL BACKUPS</button></div>
     <div id="recoveryList" style="margin-top:10px;"></div>
     <div class="setRow"><label>Export</label><button id="btnExportMix2" class="grow">EXPORT FULL SONG (ONE FILE)</button></div>
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT STEMS (ONE ZIP FILE)</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads ONE zip file with one file per track inside it (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-02 R35</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-02 R36</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -4409,6 +4410,49 @@ function openRecordByNameNow(name) {
     });
   }).catch(function () { setStatus("Open failed."); });
 }
+/* R36: backups in the recovery list can be deleted too - one at a time
+   from each entry, or all of them at once. A backup is any autosave-chain
+   record (its name starts with "__autosave__"): the per-song chains from
+   R34 and the old single global chain alike, so backups saved before R34
+   get the buttons too. Only the named record goes - named projects, the
+   rest of the chain and any cloud copy are different records entirely.
+   The restore walk (restoreChain) reads each link on its own and skips
+   a missing one, and the next autosave rebuilds the link it needs, so a
+   gap in the chain is safe. */
+var recoveryBackupCount = 0;
+function paintDeleteAllBackups() {
+  var dabRow = document.getElementById("delAllBackupsRow");
+  var dabBtn = document.getElementById("btnDeleteAllBackups");
+  if (!dabRow || !dabBtn) return;
+  if (recoveryBackupCount > 0) {
+    dabRow.style.display = "";
+    dabBtn.textContent = "DELETE ALL BACKUPS (" + recoveryBackupCount + ")";
+  } else {
+    dabRow.style.display = "none";
+  }
+}
+function deleteBackupRecord(name, label, rowEl) {
+  if (!confirm("Delete this backup? " + label)) return;
+  dbDelete(name).then(function () {
+    if (rowEl && rowEl.parentNode) rowEl.parentNode.removeChild(rowEl);
+    recoveryBackupCount = Math.max(0, recoveryBackupCount - 1);
+    paintDeleteAllBackups();
+    setStatus("Backup deleted: " + label);
+  }).catch(function () { setStatus("Delete failed - please try again."); });
+}
+document.getElementById("btnDeleteAllBackups").addEventListener("click", function () {
+  dbAllKeysRaw().then(function (keys) {
+    var backups = keys.filter(function (k) { return k.indexOf("__autosave__") === 0; });
+    if (!backups.length) { recoveryBackupCount = 0; paintDeleteAllBackups(); setStatus("No backups to delete."); return; }
+    if (!confirm("Delete all " + backups.length + " backups? Your saved songs and cloud copies are not touched.")) return;
+    var chain = Promise.resolve();
+    backups.forEach(function (k) { chain = chain.then(function () { return dbDelete(k); }); });
+    return chain.then(function () {
+      setStatus("Deleted " + backups.length + " backup(s).");
+      document.getElementById("btnScanRecovery").click();
+    });
+  }).catch(function () { setStatus("Delete failed - please try again."); });
+});
 document.getElementById("btnScanRecovery").addEventListener("click", function () {
   var list = document.getElementById("recoveryList");
   list.innerHTML = '<div style="color:#98989f; font-size:13px;">Scanning...</div>';
@@ -4429,13 +4473,18 @@ document.getElementById("btnScanRecovery").addEventListener("click", function ()
     });
     return chain.then(function () {
       list.innerHTML = "";
+      /* R36: the Delete All Backups button follows the scan - it only
+         shows when this phone actually holds backups. */
+      recoveryBackupCount = rows.filter(function (r) { return r.name.indexOf("__autosave__") === 0; }).length;
+      paintDeleteAllBackups();
       if (!rows.length) { list.innerHTML = '<div style="color:#98989f; font-size:13px;">Nothing saved on this phone yet.</div>'; return; }
       rows.sort(function (a, b) { return (b.clips - a.clips) || (b.savedAt - a.savedAt); });
       rows.forEach(function (r) {
         var row = document.createElement("div");
         row.style.cssText = "background:#1c1c1e; border:1px solid #3a3a3c; border-radius:10px; padding:10px; margin-bottom:8px;";
         var label = r.name;
-        if (r.name.indexOf("__autosave__") === 0) {
+        var isBackup = r.name.indexOf("__autosave__") === 0;
+        if (isBackup) {
           /* R34: each autosave record is one session's own restore point -
              label it with when it was saved and which song it belongs to,
              like "1/2/27 10:36 am - What Would You Do". */
@@ -4451,9 +4500,25 @@ document.getElementById("btnScanRecovery").addEventListener("click", function ()
         var btn = document.createElement("button");
         btn.textContent = "OPEN";
         btn.className = "grow";
-        btn.style.width = "100%";
         btn.addEventListener("click", function () { openRecordByName(r.name); });
-        row.appendChild(btn);
+        if (isBackup) {
+          /* R36: backups get a Delete next to Open, in the same style as
+             the organizer's project Delete. */
+          var btnRow = document.createElement("div");
+          btnRow.style.cssText = "display:flex; gap:8px;";
+          btn.style.flex = "1";
+          var delBtn = document.createElement("button");
+          delBtn.textContent = "DELETE";
+          delBtn.className = "orgBtn";
+          delBtn.style.color = "#ff8585";
+          delBtn.addEventListener("click", function () { deleteBackupRecord(r.name, label, row); });
+          btnRow.appendChild(btn);
+          btnRow.appendChild(delBtn);
+          row.appendChild(btnRow);
+        } else {
+          btn.style.width = "100%";
+          row.appendChild(btn);
+        }
         list.appendChild(row);
       });
     });
