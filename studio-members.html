@@ -355,7 +355,7 @@
    page, so on open we ask the server (no-store) what build is live and
    reload once if it is newer. Keep BUILD matching the build stamp below. */
 (function () {
-  var BUILD = "2027-01-01 R33";
+  var BUILD = "2027-01-02 R35";
   if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("/sw.js").catch(function () {}); } catch (e) {} }
   try {
     if (sessionStorage.getItem("studioBuildSeen") === BUILD) return;
@@ -392,7 +392,7 @@
     <b style="color:#fff">How it works:</b> Start a project, import a beat, arm a track and record your voice over it.
     Everything saves in this browser on this phone. When the song is done, export it from the project actions (cloud button) or from Settings - the full song or each track separately, as WAV or MP3.
   </div>
-  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-02 R34</div>
+  <div style="margin-top:18px; font-size:11px; color:#636366; text-align:center;">8BFR Studio build 2027-01-02 R35</div>
 </div>
 
 <!-- ================= STUDIO ================= -->
@@ -612,7 +612,7 @@
     <div class="setRow"><label>Stems</label><button id="btnExportStems2" class="grow">EXPORT STEMS (ONE ZIP FILE)</button></div>
     <div class="setRow"><label>Format</label><button class="fmtBtn grow" data-fmt="wav">WAV</button><button class="fmtBtn grow" data-fmt="mp3">MP3</button></div>
     <div style="font-size:12px; color:#98989f; line-height:1.5; margin:-4px 2px 10px;">Full Song downloads the finished mix as one file. Each Track Separately downloads ONE zip file with one file per track inside it (stems), so every part can be used on its own, like BandLab. Format picks WAV (exact, big) or MP3 (smaller) for both. MIDI is a notes format - the studio records sound, not notes, so there is no MIDI to export.</div>
-    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-02 R34</div>
+    <div style="font-size:11px; color:#636366; text-align:center; margin-top:16px;">8BFR Studio build 2027-01-02 R35</div>
     <div class="setRow"><label>Grid</label>
       <select id="gridSelect" class="grow">
         <option value="bar">Bar</option>
@@ -793,6 +793,28 @@
     <button class="sheetItem" id="btnCloudPickerClose">
       <span class="dot" style="background:#3a3a3c;">X</span>
       <span><span class="st">Close</span></span>
+    </button>
+  </div>
+</div>
+
+<!-- ================= UNSAVED CHANGES GUARD (R35) ================= -->
+<div class="sheetWrap" id="sheetLeaveGuard" style="z-index:95;">
+  <div class="sheet">
+    <h3>You have unsaved changes</h3>
+    <p style="font-size:14px; line-height:1.6; margin-bottom:8px;">This song has changes that are not saved to 8bfr.com yet.</p>
+    <p style="font-size:12px; color:#98989f; line-height:1.5; margin-bottom:12px;">Your work is still saved on this phone, so leaving does not lose the song here. Saving to 8bfr.com keeps a copy online too.</p>
+    <p id="guardMsg" style="font-size:13px; color:#ffb3ae; line-height:1.5; margin-bottom:10px;"></p>
+    <button class="sheetItem" id="btnGuardSave">
+      <span class="dot" style="background:#12b886;">S</span>
+      <span><span class="st">Save to 8bfr.com</span><br><span class="ss">Save this song to the cloud, then leave</span></span>
+    </button>
+    <button class="sheetItem" id="btnGuardLeave">
+      <span class="dot" style="background:#e8590c;">L</span>
+      <span><span class="st">Leave without saving</span><br><span class="ss">The song stays saved on this phone only</span></span>
+    </button>
+    <button class="sheetItem" id="btnGuardStay">
+      <span class="dot" style="background:#3a3a3c;">X</span>
+      <span><span class="st">Stay</span><br><span class="ss">Keep working on this song</span></span>
     </button>
   </div>
 </div>
@@ -3764,6 +3786,15 @@ function orgDeleteSection(id) {
    still read as a fallback at startup, so nothing already saved is lost. */
 var AUTOSAVE_NAME = "__autosave__";
 var autosaveTimer = null, autosaveReady = false, sessionEpoch = 0;
+/* R35: cloud-dirty tracking for the leave guard. cloudDirty is set on
+   every edit (inside scheduleAutosave) and cleared by a successful cloud
+   save or by opening/restoring a project, so the guard only speaks up
+   when there are changes 8bfr.com has not seen yet. cloudEditSeq counts
+   edits, so a slow cloud save cannot clear changes made while it ran. */
+var cloudDirty = false, cloudEditSeq = 0;
+function projectHasClips() {
+  return !!(project && project.tracks && project.tracks.some(function (t) { return t.clips && t.clips.length; }));
+}
 function newProjectId() { return "p" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
 function ensureProjectId(p) { if (p && !p.id) p.id = newProjectId(); return p; }
 function projectKey(p) {
@@ -3802,6 +3833,7 @@ function resetBuffers() {
 }
 function scheduleAutosave() {
   if (!autosaveReady || !project || isRecording) return;
+  cloudDirty = true; cloudEditSeq++;
   var ss = document.getElementById("saveState");
   if (ss) ss.textContent = "Editing...";
   if (autosaveTimer) clearTimeout(autosaveTimer);
@@ -3896,13 +3928,20 @@ function restoreRecord(rec) {
       document.getElementById("keySelect").value = project.key || "G Minor";
       paintMasterVol();
       renderAll();
+      cloudDirty = false;
       setStatus("Welcome back - your last session was restored automatically. It saves as you work.");
       var rb = document.getElementById("homeResume");
       if (rb && project.tracks.some(function (t) { return t.clips && t.clips.length; })) rb.style.display = "";
     });
 }
 document.addEventListener("visibilitychange", function () { if (document.hidden) doAutosave(); });
-window.addEventListener("beforeunload", function () { doAutosave(); });
+window.addEventListener("beforeunload", function (e) {
+  doAutosave();
+  /* R35 backstop: closing the tab or app with changes the cloud has not
+     seen gets the browser's own leave warning too. The in-app guard
+     sheet is the real fix - no async cloud save can run from here. */
+  if (cloudDirty && projectHasClips()) { e.preventDefault(); e.returnValue = ""; }
+});
 window.addEventListener("pagehide", function () { doAutosave(); });
 
 document.getElementById("btnSave").addEventListener("click", function () {
@@ -4029,53 +4068,105 @@ function sanitizeProjectId(name) {
 }
 var cloudHintShown = false;
 function autoCloudSave(name) {
+  /* R35: settles true only when the song is really on 8bfr.com, so the
+     leave guard can wait for the save. The manual Save button ignores
+     the promise - its messages and popups are unchanged. A success
+     clears the cloud-dirty flag, unless James kept editing while the
+     upload ran (cloudEditSeq moved on). */
+  var seq = cloudEditSeq;
   var h = cloudHeaders();
   if (!h) {
     if (!cloudHintShown) {
       cloudHintShown = true;
       cloudLog("Cloud: sign in on 8bfr.com to also save your projects to the cloud.");
     }
-    return;
+    return Promise.resolve(false);
   }
   var pid = sanitizeProjectId(name);
-  if (!pid) return;
-  packProjectBlob(name).then(function (blob) {
+  if (!pid) return Promise.resolve(false);
+  return packProjectBlob(name).then(function (blob) {
     return fetch(CLOUD_API + "/api/studio-cloud-save", { method: "POST", headers: h, body: JSON.stringify({ projectId: pid, name: name, size: blob.size }) })
       .then(function (r) {
         return r.json().then(function (d) { return { status: r.status, d: d }; }, function () { return { status: r.status, d: null }; });
       })
       .then(function (out) {
         var d = out.d || {};
-        if (d.error === "slots_full") { setStatus(cloudLimitText("slots", d)); showCloudLimitPopup("slots", d); return null; }
-        if (d.error === "quota_full") { setStatus(cloudLimitText("quota", d)); showCloudLimitPopup("quota", d); return null; }
+        if (d.error === "slots_full") { setStatus(cloudLimitText("slots", d)); showCloudLimitPopup("slots", d); return false; }
+        if (d.error === "quota_full") { setStatus(cloudLimitText("quota", d)); showCloudLimitPopup("quota", d); return false; }
         if (d.error === "site_limit") {
           setStatus("10GB site limit reached - export to Drive instead.");
           showCloudLimitPopup("site", d);
-          return null;
+          return false;
         }
-        if (d.error === "cloud_not_configured") { cloudLog("Cloud: not switched on yet."); return null; }
+        if (d.error === "cloud_not_configured") { cloudLog("Cloud: not switched on yet."); return false; }
         if (!d.putUrl) {
           setStatus("Cloud save failed - your project is still saved on this device.");
           cloudLog("Cloud save failed (" + out.status + ").");
-          return null;
+          return false;
         }
         return fetch(d.putUrl, { method: "PUT", body: blob }).then(function (up) {
           if (!up.ok) {
             setStatus("Cloud save failed - your project is still saved on this device.");
             cloudLog("Cloud save failed (" + up.status + ").");
-            return null;
+            return false;
           }
           setStatus("Saved to 8bfr.com cloud.");
           refreshCloudInfo();
           orgOnCloudChanged();
-          return null;
+          if (cloudEditSeq === seq) cloudDirty = false;
+          return true;
         });
       });
   }).catch(function () {
     setStatus("Cloud save failed - your project is still saved on this device.");
     cloudLog("Cloud save failed (network).");
+    return false;
   });
 }
+/* ============================== LEAVE GUARD (R35) ==============================
+   BandLab-style: trying to leave a song that has changes 8bfr.com has not
+   seen yet stops and asks first. The per-project local autosave (R34)
+   always holds the work on this phone - this guard is about the cloud
+   copy. Leaving clean, leaving an empty project, or leaving while
+   recording never prompts. */
+var pendingLeave = null, leaveBypass = false, guardSaving = false;
+function guardNeeded() {
+  return cloudDirty && projectHasClips() && !isRecording;
+}
+function openGuardSheet() {
+  var m = document.getElementById("guardMsg");
+  if (m) m.textContent = "";
+  openSheet("sheetLeaveGuard");
+}
+/* Run a leave action now, or hold it behind the guard sheet. */
+function attemptLeave(action) {
+  if (!guardNeeded()) { action(); return; }
+  pendingLeave = action;
+  openGuardSheet();
+}
+function runPendingLeave() {
+  var a = pendingLeave;
+  pendingLeave = null;
+  closeSheet("sheetLeaveGuard");
+  if (a) { leaveBypass = true; try { a(); } finally { leaveBypass = false; } }
+}
+document.getElementById("btnGuardSave").addEventListener("click", function () {
+  if (guardSaving) return;
+  guardSaving = true;
+  var m = document.getElementById("guardMsg");
+  if (m) m.textContent = "Saving to 8bfr.com...";
+  autoCloudSave(project.name || "Untitled Song").then(function (ok) {
+    guardSaving = false;
+    if (ok) { runPendingLeave(); return; }
+    if (m) m.textContent = "That save did not go through, so you are still here. Check your connection and tap Save again, or leave without saving - your work is still saved on this phone.";
+  });
+});
+document.getElementById("btnGuardLeave").addEventListener("click", function () { runPendingLeave(); });
+document.getElementById("btnGuardStay").addEventListener("click", function () {
+  pendingLeave = null;
+  closeSheet("sheetLeaveGuard");
+});
+
 var CLOUD_TIER_SLOTS = { free: 1, vip: 3, pro: 5, elite: 10 };
 function cloudLimitText(kind, d) {
   var n = null;
@@ -4159,6 +4250,11 @@ function renderCloudPicker(list) {
   });
 }
 function loadCloudProject(pid) {
+  if (!leaveBypass && guardNeeded()) {
+    pendingLeave = function () { loadCloudProject(pid); };
+    openGuardSheet();
+    return;
+  }
   var h = cloudHeaders();
   if (!h) { setStatus("Sign in on 8bfr.com to also save your projects to the cloud."); return; }
   closeSheet("sheetCloudPicker");
@@ -4214,6 +4310,11 @@ document.getElementById("btnCloudLoad").addEventListener("click", function () { 
 document.getElementById("btnCloudPickerClose").addEventListener("click", function () { closeSheet("sheetCloudPicker"); });
 
 document.getElementById("btnLoad").addEventListener("click", function () {
+  if (!leaveBypass && guardNeeded()) {
+    pendingLeave = function () { document.getElementById("btnLoad").click(); };
+    openGuardSheet();
+    return;
+  }
   var name = document.getElementById("projectList").value;
   if (!name) { setStatus("Pick a saved project from the list first, then tap OPEN."); return; }
   sessionEpoch++;
@@ -4239,6 +4340,7 @@ document.getElementById("btnLoad").addEventListener("click", function () {
       playPos = 0; selClipId = null; selTrackId = project.tracks.length ? project.tracks[0].id : null;
       rebuildAllChains();
       renderAll();
+      cloudDirty = false;
       setStatus("Opened \"" + name + "\".");
     });
   }).catch(function () { setStatus("Open failed."); });
@@ -4255,6 +4357,14 @@ function dbAllKeysRaw() {
   }).catch(function () { return []; });
 }
 function openRecordByName(name) {
+  if (!leaveBypass && guardNeeded()) {
+    pendingLeave = function () { openRecordByName(name); };
+    openGuardSheet();
+    return;
+  }
+  openRecordByNameNow(name);
+}
+function openRecordByNameNow(name) {
   sessionEpoch++;
   setStatus("Opening a saved copy...");
   dbGet(name).then(function (rec) {
@@ -4293,6 +4403,7 @@ function openRecordByName(name) {
       playPos = 0; selClipId = null; selTrackId = project.tracks.length ? project.tracks[0].id : null;
       rebuildAllChains();
       renderAll();
+      cloudDirty = false;
       showView("viewStudio");
       setStatus(orphans.length ? "Opened a saved copy - " + orphans.length + " loose recording(s) were put on the Recovered Audio track. Save with a name so they stay for good." : "Opened a saved copy. Save it with a name from the cloud button so it stays for good.");
     });
@@ -4377,6 +4488,14 @@ setStatus("8BFR Studio is ready. Tap + TRACK, IMPORT AUDIO to lay a beat, or arm
 /* ============================== VIEWS (BandLab mobile style: one thing per screen) ============================== */
 var currentView = "viewHome";
 function showView(name) {
+  /* R35: leaving the Studio for Home with changes the cloud has not
+     seen stops at the guard sheet first. leaveBypass is set while the
+     held leave runs, so the second trip through here goes straight in. */
+  if (name === "viewHome" && currentView === "viewStudio" && !leaveBypass && guardNeeded()) {
+    pendingLeave = function () { showView("viewHome"); };
+    openGuardSheet();
+    return;
+  }
   currentView = name;
   ["viewHome", "viewStudio", "viewMixer", "viewFx", "viewLyrics", "viewSettings", "viewMastering"].forEach(function (v) {
     document.getElementById(v).classList.toggle("on", v === name);
@@ -4420,6 +4539,7 @@ function freshProject() {
   stopPlayback();
   sessionEpoch++;
   project = newProject();
+  cloudDirty = false;
   playPos = 0; selClipId = null;
   selTrackId = project.tracks.length ? project.tracks[0].id : null;
   undoStack = []; redoStack = []; updateUndoButtons();
@@ -4436,20 +4556,23 @@ function renderHome() {
      Actions sheet, so both views always match. */
   renderOrganizer();
 }
-document.getElementById("homeNew").addEventListener("click", function () { if (!freshProject()) return; showView("viewStudio"); setStatus("New project. Import a beat or tap + to add a track."); });
+function startNewProject() { if (!freshProject()) return; showView("viewStudio"); setStatus("New project. Import a beat or tap + to add a track."); }
+document.getElementById("homeNew").addEventListener("click", function () { attemptLeave(startNewProject); });
 document.getElementById("homeResume").addEventListener("click", function () { showView("viewStudio"); renderAll(); });
 document.getElementById("homeStudio").addEventListener("click", function () { showView("viewStudio"); renderAll(); });
 document.getElementById("homeSettings").addEventListener("click", function () { showView("viewSettings"); });
-document.getElementById("homeImport").addEventListener("click", function () {
+function startImportProject() {
   if (!freshProject()) return; showView("viewStudio");
   document.getElementById("btnImport").click();
-});
-document.getElementById("homeRecord").addEventListener("click", function () {
+}
+document.getElementById("homeImport").addEventListener("click", function () { attemptLeave(startImportProject); });
+function startRecordProject() {
   if (!freshProject()) return; showView("viewStudio");
   if (!project.tracks.length) { project.tracks.push(newTrack("Vocals", 0)); renderAll(); }
   selectTrack(project.tracks[0].id);
   setStatus("Vocals track ready. Tap the red button and rap - it records right here.");
-});
+}
+document.getElementById("homeRecord").addEventListener("click", function () { attemptLeave(startRecordProject); });
 
 /* ============================== SHEETS ============================== */
 function openSheet(id) { document.getElementById(id).classList.add("on"); }
