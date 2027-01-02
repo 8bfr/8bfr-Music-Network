@@ -371,7 +371,7 @@
     var card=document.getElementById('postViewerCard');
     var mH='';
     if(p.media&&(p.media_type==='photo'||p.media_type==='image')){
-      mH='<div class="post-viewer-media"><img src="'+p.media+'" onerror="this.style.display=\'none\'"></div>';
+      mH='<div class="post-viewer-media"><img src="'+p.media+'" onerror="if(!this.dataset.r){this.dataset.r=\'1\';var el=this;setTimeout(function(){var s=el.src;el.src=s+(s.indexOf(\'?\')>-1?\'&r=1\':\'?r=1\');},5000);}else{this.style.display=\'none\';}"></div>';
     }else if(p.media&&p.media_type==='video'){
       var yt=p.media.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/);
       if(yt)mH='<div class="post-viewer-media"><div style="position:relative;padding-bottom:56.25%;"><iframe src="https://www.youtube.com/embed/'+yt[1]+'" style="position:absolute;inset:0;width:100%;height:100%;border:none;border-radius:10px;" allowfullscreen></iframe></div></div>';
@@ -514,7 +514,7 @@
 
   window.deletePost=async function(id){
     if(!confirm('Delete this post? This cannot be undone.'))return;
-    try{await db.from('posts').delete().eq('id',id);allPosts=allPosts.filter(function(p){return p.id!==id;});closePostViewer();renderPostGrid();}catch(e){alert(e.message);}
+    try{var r=await db.from('posts').delete().eq('id',id).select('id');if(r.error){alert('Delete did not go through: '+r.error.message);return;}if(!r.data||!r.data.length){alert('Delete did not go through - the post was not removed.');return;}allPosts=allPosts.filter(function(p){return p.id!==id;});closePostViewer();renderPostGrid();}catch(e){alert(e.message);}
   };
 
   /* ── INTERACTIONS ── */
@@ -1221,7 +1221,7 @@
     filteredPosts.forEach(function(p,i){
       var thumb='';
       if(p.media&&(p.media_type==='photo'||p.media_type==='image')){
-        thumb='<img src="'+p.media+'" loading="lazy" onerror="this.parentNode.style.background=\'rgba(124,58,237,0.2)\'">';
+        thumb='<img src="'+p.media+'" loading="lazy" onerror="if(!this.dataset.r){this.dataset.r=\'1\';var el=this;setTimeout(function(){var s=el.src;el.src=s+(s.indexOf(\'?\')>-1?\'&r=1\':\'?r=1\');},5000);}else{this.style.display=\'none\';this.parentNode.style.background=\'rgba(124,58,237,0.2)\';}">';
       }else if(p.media&&p.media_type==='video'){
         var ytM=p.media.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/);
         if(ytM)thumb='<img src="https://img.youtube.com/vi/'+ytM[1]+'/hqdefault.jpg" loading="lazy" style="width:100%;height:100%;object-fit:cover;"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"><div style="width:28px;height:28px;background:rgba(255,0,0,0.85);border-radius:50%;display:flex;align-items:center;justify-content:center;"><div style="width:0;height:0;border-style:solid;border-width:6px 0 6px 12px;border-color:transparent transparent transparent #fff;margin-left:2px;"></div></div></div>';

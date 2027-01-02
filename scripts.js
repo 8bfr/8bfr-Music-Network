@@ -1140,8 +1140,9 @@ window.ownerMod={
   deletePost:async function(postId){
     if(!confirm('PERMANENTLY delete this post?'))return;
     var db=getDb();if(!db)return;
-    var r=await db.from('posts').delete().eq('id',postId);
+    var r=await db.from('posts').delete().eq('id',postId).select('id');
     if(r.error){alert('Did not save: '+r.error.message);return;}
+    if(!r.data||!r.data.length){alert('Delete did not go through - the post was not removed.');return;}
     try{await db.from('admin_actions').insert({performed_by:OWN,performed_by_role:'owner',action_type:'delete_post',target_type:'post',target_id:postId,reason:'Owner quick action'});}catch(e){}
     alert('Post deleted.');location.reload();
   },
